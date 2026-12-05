@@ -361,3 +361,38 @@ summary:focus-visible {
     transition: none;
   }
 }
+
+.flink-diagram {
+  padding: $sp-4;
+  margin: $sp-6 0;
+  overflow-x: auto;
+  background-color: $white;
+  border: $border $border-color;
+  border-radius: 12px;
+
+  pre {
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    background-color: transparent;
+    border: 0;
+  }
+
+  .language-mermaid {
+    display: block;
+    min-width: 780px;
+    padding: 0;
+    background-color: transparent;
+    white-space: normal;
+
+    svg {
+      display: block;
+      margin: 0 auto;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid $link-color;
+    outline-offset: 3px;
+  }
+}
