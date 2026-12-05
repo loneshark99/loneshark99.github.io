@@ -1,0 +1,22 @@
+<nav aria-label="Main" id="site-nav" class="site-nav">
+  {% include components/nav/pages.html pages=site.html_pages all=include.all %}
+
+  {% assign post_years = site.posts | group_by_exp: "post", "post.date | date: '%Y'" | sort: "name" | reverse %}
+  {% if post_years.size > 0 %}
+    <div class="post-archive">
+      <div class="nav-category">Posts by year</div>
+      {% for year in post_years %}
+        <details>
+          <summary>{{ year.name }} ({{ year.items.size }})</summary>
+          <ul class="nav-list">
+            {% for post in year.items %}
+              <li class="nav-list-item">
+                <a class="nav-list-link" href="{{ post.url | relative_url }}">{{ post.title | escape }}</a>
+              </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endfor %}
+    </div>
+  {% endif %}
+</nav>

@@ -11,3 +11,28 @@
     max-width: none;
   }
 }
+
+.post-archive {
+  summary {
+    padding-top: $sp-2;
+    padding-bottom: $sp-2;
+    color: $link-color;
+    cursor: pointer;
+
+    @include container;
+  }
+
+  .nav-list-link {
+    padding-top: $sp-2;
+    padding-right: $gutter-spacing-sm;
+    padding-bottom: $sp-2;
+    padding-left: $gutter-spacing-sm + $sp-4;
+    line-height: $body-line-height;
+    overflow-wrap: anywhere;
+
+    @include mq(md) {
+      padding-right: $gutter-spacing;
+      padding-left: $gutter-spacing + $sp-4;
+    }
+  }
+}
