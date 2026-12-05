@@ -1,0 +1,13 @@
+@include mq(lg) {
+  .side-bar {
+    width: $nav-width;
+  }
+
+  .side-bar + .main {
+    margin-left: $nav-width;
+  }
+
+  .main {
+    max-width: none;
+  }
+}
