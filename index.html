@@ -5,9 +5,14 @@ nav_order: 1
 search_exclude: true
 ---
 
-<h1>Latest Posts</h1>
-
-<p><a href="{{ '/topics/' | relative_url }}">Browse posts by category or tag</a></p>
+<header class="page-intro">
+  <div>
+    <p class="page-kicker">From the notebook</p>
+    <h1>Latest Posts</h1>
+    <p class="page-description">Explore the latest articles, or find a topic in the archive.</p>
+  </div>
+  <a class="browse-topics" href="{{ '/topics/' | relative_url }}">Browse topics <span aria-hidden="true">&rarr;</span></a>
+</header>
 
 <div class="post-previews">
   {% for post in site.posts %}
