@@ -1,0 +1,38 @@
+{%- assign post = include.post -%}
+{%- assign rendered_content = post.content | markdownify -%}
+{%- assign summary = post.description | default: "" | strip -%}
+{%- if summary == "" -%}
+  {%- assign paragraphs = rendered_content | split: "<p>" -%}
+  {%- for paragraph in paragraphs offset: 1 -%}
+    {%- assign summary = paragraph | split: "</p>" | first | strip_html | normalize_whitespace -%}
+    {%- unless summary == "" -%}
+      {%- break -%}
+    {%- endunless -%}
+  {%- endfor -%}
+{%- endif -%}
+{%- if summary == "" -%}
+  {%- assign summary = "Open this post to view its content." -%}
+{%- endif -%}
+{%- assign word_count = rendered_content | strip_html | number_of_words -%}
+{%- assign reading_minutes = word_count | divided_by: 200.0 | ceil | at_least: 1 -%}
+<article class="post-preview">
+  <h2><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h2>
+  <p class="post-meta">
+    <time class="post-date" datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %d, %Y" }}</time>
+    <span>{{ reading_minutes }} min read</span>
+  </p>
+  <p class="post-summary">{{ summary | strip_html | normalize_whitespace | truncatewords: 40 | escape_once }}</p>
+  {% include post-topic-names.html post=post %}
+  {% if post_categories.size > 0 or post_tags.size > 0 %}
+    <div class="post-topics">
+      {% for category in post_categories %}
+        <a class="topic-link" href="{{ '/topics/' | relative_url }}#{% include topic-id.html kind="category" name=category %}"><span class="sr-only">Category: </span>{{ category | capitalize | escape }}</a>
+      {% endfor %}
+      {% for tag in post_tags %}
+        {% unless post_categories contains tag %}
+          <a class="topic-link" href="{{ '/topics/' | relative_url }}#{% include topic-id.html kind="tag" name=tag %}"><span class="sr-only">Tag: </span>#{{ tag | escape }}</a>
+        {% endunless %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</article>

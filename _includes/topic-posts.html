@@ -1,0 +1,15 @@
+<ul class="topic-post-list">
+  {% for post in site.posts %}
+    {% include post-topic-names.html post=post %}
+    {% assign post_topics = post_categories %}
+    {% if include.kind == "tag" %}
+      {% assign post_topics = post_tags %}
+    {% endif %}
+    {% if post_topics contains include.name %}
+      <li>
+        <a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a>
+        <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %d, %Y" }}</time>
+      </li>
+    {% endif %}
+  {% endfor %}
+</ul>

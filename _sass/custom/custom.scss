@@ -35,4 +35,61 @@
       padding-left: $gutter-spacing + $sp-4;
     }
   }
+
+}
+
+.post-preview {
+  padding-bottom: $sp-6;
+  margin-bottom: $sp-6;
+  border-bottom: $border $border-color;
+
+  h2 {
+    margin-bottom: $sp-2;
+  }
+}
+
+.post-meta,
+.topic-post-list time {
+  color: $grey-dk-100;
+  font-size: 0.875rem;
+}
+
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $sp-4;
+  margin-top: 0;
+}
+
+.post-summary {
+  max-width: 80ch;
+}
+
+.post-topics,
+.topic-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $sp-2;
+}
+
+.main-content .topic-link {
+  display: inline-block;
+  padding: $sp-1 $sp-2;
+  border: $border $border-color;
+  border-radius: $border-radius;
+  overflow-wrap: anywhere;
+}
+
+.topic-section {
+  padding-top: $sp-4;
+  margin-top: $sp-6;
+  border-top: $border $border-color;
+}
+
+.topic-post-list li {
+  margin-bottom: $sp-2;
+}
+
+.topic-post-list time {
+  display: block;
 }

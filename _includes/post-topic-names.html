@@ -1,0 +1,19 @@
+{%- assign post_categories = "" | split: "" -%}
+{%- for category in include.post.categories -%}
+  {%- assign category_parts = category | split: "," -%}
+  {%- for part in category_parts -%}
+    {%- assign name = part | strip | downcase -%}
+    {%- unless name == "" -%}
+      {%- assign post_categories = post_categories | push: name -%}
+    {%- endunless -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- assign post_categories = post_categories | uniq | sort -%}
+{%- assign post_tags = "" | split: "" -%}
+{%- for tag in include.post.tags -%}
+  {%- assign name = tag | strip | downcase -%}
+  {%- unless name == "" -%}
+    {%- assign post_tags = post_tags | push: name -%}
+  {%- endunless -%}
+{%- endfor -%}
+{%- assign post_tags = post_tags | uniq | sort -%}

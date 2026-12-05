@@ -1,0 +1,16 @@
+---
+layout: default
+title: Home
+nav_order: 1
+search_exclude: true
+---
+
+<h1>Latest Posts</h1>
+
+<p><a href="{{ '/topics/' | relative_url }}">Browse posts by category or tag</a></p>
+
+<div class="post-previews">
+  {% for post in site.posts %}
+    {% include post-preview.html post=post %}
+  {% endfor %}
+</div>

@@ -1,0 +1,2 @@
+{%- comment -%}Escape underscores first to keep punctuation-distinct topic names unique.{%- endcomment -%}
+{{- include.kind -}}-{{- include.name | url_encode | replace: "_", "_5F" | replace: "%", "_" | replace: "+", "_20" -}}

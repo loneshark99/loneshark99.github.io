@@ -1,0 +1,52 @@
+---
+layout: default
+title: Topics
+nav_order: 3
+permalink: /topics/
+search_exclude: true
+---
+
+<h1>Browse by topic</h1>
+
+<p>Find related posts across all years. Choose a category or tag below.</p>
+
+{% assign topic_categories = "" | split: "" %}
+{% assign topic_tags = "" | split: "" %}
+{% for post in site.posts %}
+  {% include post-topic-names.html post=post %}
+  {% assign topic_categories = topic_categories | concat: post_categories %}
+  {% assign topic_tags = topic_tags | concat: post_tags %}
+{% endfor %}
+{% assign topic_categories = topic_categories | uniq | sort %}
+{% assign topic_tags = topic_tags | uniq | sort %}
+
+<div class="topic-directory">
+  {% if topic_categories.size > 0 %}
+    <h2 id="categories">Categories</h2>
+    <div class="topic-links">
+      {% for category in topic_categories %}
+        <a class="topic-link" href="#{% include topic-id.html kind="category" name=category %}">{{ category | capitalize | escape }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% if topic_tags.size > 0 %}
+    <h2 id="tags">Tags</h2>
+    <div class="topic-links">
+      {% for tag in topic_tags %}
+        <a class="topic-link" href="#{% include topic-id.html kind="tag" name=tag %}">#{{ tag | escape }}</a>
+      {% endfor %}
+    </div>
+  {% endif %}
+  {% for category in topic_categories %}
+    <section class="topic-section">
+      <h3 id="{% include topic-id.html kind="category" name=category %}">Category: {{ category | capitalize | escape }}</h3>
+      {% include topic-posts.html kind="category" name=category %}
+    </section>
+  {% endfor %}
+  {% for tag in topic_tags %}
+    <section class="topic-section">
+      <h3 id="{% include topic-id.html kind="tag" name=tag %}">Tag: #{{ tag | escape }}</h3>
+      {% include topic-posts.html kind="tag" name=tag %}
+    </section>
+  {% endfor %}
+</div>

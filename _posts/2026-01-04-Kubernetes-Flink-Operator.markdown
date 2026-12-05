@@ -1,6 +1,7 @@
 ---
 layout: post
 title: "Flink Kubernetes Operator"
+description: "A diagram of the Flink Kubernetes Operator architecture, covering deployments, task managers, state storage, and checkpoints."
 date: 2026-01-04 17:51:00
 categories: [kubernetes]
 tags:  [kubernetes]
