@@ -2,6 +2,7 @@
 layout: default
 title: Home
 nav_order: 1
+search_exclude: true
 ---
 
 # Latest Posts
