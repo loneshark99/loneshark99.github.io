@@ -362,7 +362,8 @@ summary:focus-visible {
   }
 }
 
-.flink-diagram {
+.flink-diagram,
+.architecture-diagram {
   padding: $sp-4;
   margin: $sp-6 0;
   overflow-x: auto;
