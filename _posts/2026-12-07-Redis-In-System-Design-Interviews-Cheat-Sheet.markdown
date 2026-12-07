@@ -100,6 +100,30 @@ GETDEL otp:u1
 - **`TTL` return values:** `-1` means the key exists with no expiration; `-2` means the key does not exist or has expired.
 - **Safe Lock Release:** Never release a lock with plain `DEL`—if Worker A stalls past the TTL, Worker B acquires the lock, and Worker A's late `DEL` deletes Worker B's lock. Always use an atomic **Lua compare-and-delete** script checking the owner UUID.
 
+<div class="architecture-diagram" role="region" aria-label="Sequence diagram showing why plain DEL breaks distributed locks after GC pause and how atomic Lua compare-and-delete fixes it" tabindex="0" markdown="1">
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Worker A
+    participant R as Redis
+    participant B as Worker B
+
+    A->>R: SET lock:order42 "uuid-A" NX PX 5000
+    R-->>A: OK (lock acquired)
+    Note over A: Worker A stalls (GC pause > 5s)
+    Note over R: TTL expires -> lock:order42 auto-deleted
+    B->>R: SET lock:order42 "uuid-B" NX PX 5000
+    R-->>B: OK (Worker B now owns lock!)
+    Note over A: Worker A wakes up & tries to unlock
+    A->>R: Lua: if GET(key) == "uuid-A" then DEL(key)
+    R-->>A: 0 (owner mismatch -> Worker B's lock preserved!)
+```
+
+</div>
+
+*Diagram 2: Distributed lock safety—TTL prevents deadlocks on crash, while atomic Lua compare-and-delete prevents a stalled worker from deleting another worker's lock.*
+
 ---
 
 ### Module 2: Sorted Sets (`ZSET`) — Leaderboards, Priority Queues & Sliding Windows
@@ -125,6 +149,36 @@ ZREMRANGEBYSCORE delayed_jobs -inf 1010
 
 **Complexity Cheat Sheet:** `ZADD` / `ZREM` / `ZINCRBY` / `ZRANK` = `O(log N)` | `ZSCORE` / `ZCARD` = `O(1)` | `ZRANGE` = `O(log N + M)`.
 
+<div class="architecture-diagram" role="region" aria-label="Flowchart of a ZSET sliding-window rate limiter executing atomically in Lua" tabindex="0" markdown="1">
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    REQ["Incoming Request<br/>user_id, now_ms"] --> GW["API Gateway"]
+    GW --> LUA["Atomic Lua Script on ZSET"]
+    subgraph ZSET_STEPS["Inside Single-Threaded Redis"]
+        direction LR
+        S1["1. ZREMRANGEBYSCORE<br/>0 to (now - window)"] --> S2["2. ZCARD key<br/>Count active hits"]
+        S2 --> S3{"count < limit?"}
+        S3 -->|Yes| S4["3. ZADD now req_id<br/>+ PEXPIRE window"]
+        S3 -->|No| S5["Reject (0)"]
+    end
+    LUA --> S1
+    S4 --> OK["200 OK -> Forward to Service"]
+    S5 --> REJ["429 Too Many Requests"]
+
+    classDef ok fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef rej fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef step fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    class OK,S4 ok
+    class REJ,S5 rej
+    class GW,LUA,S1,S2,S3 step
+```
+
+</div>
+
+*Diagram 3: Exact Sliding-Window Log rate limiting using a ZSET inside a single atomic Lua script—eliminating the 2× boundary burst of Fixed Window counters.*
+
 ---
 
 ### Module 3: Hashes — Objects, User Sessions & Shopping Carts
@@ -145,6 +199,32 @@ HTTL user:42 FIELDS 2 name temp_promo
 **Interview Deep-Dive — Hash vs. JSON String:**
 - Choose **Hash** when reading or mutating individual fields (`HINCRBY cart:1 sku:9 1`)—saves network bandwidth, prevents overwrite races, and packs tightly in `listpack` memory when small.
 - Choose **JSON String** (or RedisJSON) when the object is deeply nested or always read and written as one immutable blob.
+
+<div class="architecture-diagram" role="region" aria-label="Comparison of concurrent partial updates on a Redis Hash versus a serialized JSON String" tabindex="0" markdown="1">
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    subgraph HASH_PATH["Redis Hash (Atomic Field Updates)"]
+        direction TB
+        W1["Req 1: HINCRBY cart:u42 sku:9 1"] --> H["Hash: cart:u42<br/>sku:9 -> 2<br/>promo -> SAVE20 (HEXPIRE 20s)"]
+        W2["Req 2: HSET cart:u42 promo SAVE20"] --> H
+    end
+    subgraph JSON_PATH["Serialized JSON String (Lost-Update Risk)"]
+        direction TB
+        J1["Req 1: GET blob -> edit sku:9 -> SET blob"] --> J["String: cart:u42<br/>Last writer overwrites<br/>the other request's field!"]
+        J2["Req 2: GET blob -> edit promo -> SET blob"] --> J
+    end
+
+    classDef good fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef warn fill:#fef3c7,stroke:#d97706,color:#78350f
+    class W1,W2,H good
+    class J1,J2,J warn
+```
+
+</div>
+
+*Diagram 4: Hashes let concurrent requests safely mutate independent fields (and attach per-field `HEXPIRE` TTLs in Redis 7.4+) without read-modify-write races.*
 
 ---
 
@@ -175,6 +255,32 @@ XPENDING events analytics-group
 - **Lists (`LPUSH`/`BRPOP`)** persist unread jobs, but a popped job is lost if the worker crashes mid-flight.
 - **Streams** persist an append-only log, fan out across multiple **consumer groups**, track in-flight messages with `XPENDING`, and guarantee at-least-once delivery with `XACK`.
 
+<div class="architecture-diagram" role="region" aria-label="Redis Streams architecture with producer XADD, consumer groups XREADGROUP, XPENDING tracking, and XACK" tabindex="0" markdown="1">
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    P["Producers<br/>XADD MAXLEN ~ 1000 *"] --> LOG["Redis Stream<br/>Append-Only Event Log<br/>1796650000-0, -1, -2..."]
+    LOG -->|"XREADGROUP >"| G1["Consumer Group: analytics"]
+    LOG -->|"XREADGROUP >"| G2["Consumer Group: billing"]
+    G1 --> C1["Consumer 1"]
+    G1 --> C2["Consumer 2"]
+    C1 -->|"In-flight tracked"| PEL["XPENDING (PEL)<br/>Unacked Entry IDs"]
+    C1 -->|"Processed OK"| ACK["XACK -> Remove from PEL"]
+    PEL -. "Worker crash -> XAUTOCLAIM" .-> C2
+
+    classDef prod fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef stream fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef ack fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class P prod
+    class LOG,G1,G2,C1,C2,PEL stream
+    class ACK ack
+```
+
+</div>
+
+*Diagram 5: Redis Streams deliver Kafka-like consumer groups with a Pending Entries List (`XPENDING`) so crashed workers' messages can be reclaimed instead of lost.*
+
 ---
 
 ### Module 5: Bitmaps, HyperLogLog, Geospatial & Bloom Filters
@@ -203,6 +309,30 @@ BF.EXISTS bf:emails nobody@example.com   # -> 0 (DEFINITELY absent, skip DB!)
 ```
 
 **Bitmap Gotcha:** Bitmaps allocate memory up to `max_offset / 8` bytes. Calling `SETBIT key 1000000000 1` for a single sparse user ID immediately allocates **~125 MB**! Only use Bitmaps for dense sequential integer IDs; use **HyperLogLog** for sparse IDs or UUIDs.
+
+<div class="architecture-diagram" role="region" aria-label="Cache penetration protection using a Redis Bloom Filter in front of cache-aside and the primary database" tabindex="0" markdown="1">
+
+```mermaid
+%%{init: {"flowchart": {"useMaxWidth": false}}}%%
+flowchart LR
+    REQ["Read Request<br/>(e.g., short_code / user_id)"] --> BF{"Bloom Filter<br/>BF.EXISTS?"}
+    BF -->|"0 (Definitely Absent)"| FAST404["Return 404 Immediately<br/>Zero DB Load!"]
+    BF -->|"1 (Possibly Exists)"| CACHE{"Redis String Cache<br/>GET key"}
+    CACHE -->|Hit| HIT["Return Cached Value"]
+    CACHE -->|Miss| LOCK["Single-Flight Lock<br/>SET lock NX PX"]
+    LOCK --> DB["Query Primary DB<br/>& Backfill Cache (SET EX)"]
+
+    classDef shield fill:#dcfce7,stroke:#16a34a,color:#14532d
+    classDef warn fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef cache fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    class BF,FAST404,HIT shield
+    class CACHE,LOCK cache
+    class DB warn
+```
+
+</div>
+
+*Diagram 6: Combining a Bloom Filter (`BF.EXISTS`) with Cache-Aside and a single-flight lock (`SET NX PX`) protects the primary database from both **cache penetration** (missing IDs) and **cache stampedes** (hot key expiry).*
 
 ---
 
