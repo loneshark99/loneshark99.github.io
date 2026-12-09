@@ -17,6 +17,8 @@ When you process continuous streams—network packets, audio frames, telemetry m
 
 A Ring Buffer gives you **`O(1)` enqueue, `O(1)` dequeue, `O(1)` overwrite, bounded memory, and zero per-element heap allocations**.
 
+> **Interactive Working Example:** Explore how `_head`, `_tail`, wrap-around indexing, and the LMAX Disruptor work live in the [**Circular Buffer & LMAX Disruptor Interactive Explorer**](https://sites.google.com/view/circularbuffer-ringbuffer/full-page-embed){:target="_blank" rel="noopener noreferrer"}.
+
 ---
 
 ## 1. The Core Mental Model
@@ -277,7 +279,7 @@ public class HitCounter
 In System Design interviews, mentioning a Ring Buffer signals strong mechanical sympathy (understanding CPU caches, GC, and backpressure):
 
 1. **Ultra-Low-Latency Event Queues (LMAX Disruptor & Log4j2 Async):**
-   Financial exchanges use a pre-allocated, power-of-2 Ring Buffer with lock-free atomic sequence numbers (`Interlocked` / `CAS`) and cache-line padding to pass **millions of messages/sec** between threads with sub-microsecond latency and zero GC pauses.
+   Financial exchanges use a pre-allocated, power-of-2 Ring Buffer with lock-free atomic sequence numbers (`Interlocked` / `CAS`) and cache-line padding to pass **millions of messages/sec** between threads with sub-microsecond latency and zero GC pauses. *(Try stepping through the live [Circular Buffer & LMAX Disruptor Interactive Explorer](https://sites.google.com/view/circularbuffer-ringbuffer/full-page-embed){:target="_blank" rel="noopener noreferrer"} to see producer/consumer sequence progression in action.)*
 2. **OS Kernels & Network Interface Cards (NIC DMA Rings):**
    Network cards write incoming Ethernet frames directly into a kernel **RX Ring Buffer** via DMA; the OS network stack reads from `_head` while the NIC writes to `_tail`. Linux's `dmesg` kernel log is also a fixed-size ring buffer so boot/error logs never exhaust RAM.
 3. **Audio / Video Streaming & Jitter Buffers:**
