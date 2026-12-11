@@ -1,0 +1,836 @@
+---
+layout: post
+title: "Halving the Problem Space: Decrease and Conquer, Binary Search, BSTs, and Segment Trees in C#"
+description: "A practical C# guide to binary search and bounds, monotonic search spaces, BST search and deletion, and segment trees for mutable range queries, with implementations and complexity trade-offs."
+date: 2026-12-10 17:07:00 -0800
+categories: [csharp, algorithms]
+tags: [csharp, algorithms, data-structures, binary-search, binary-search-tree, segment-tree, interview-prep]
+---
+
+# Halving the Problem Space: A Complete Guide to Decrease and Conquer, Binary Search, BSTs, and Segment Trees (in C#)
+
+Searching through an unordered collection hits a hard theoretical ceiling: without ordering or structure, any algorithm must inspect elements one by one, locking it into linear `O(n)` time. Introduce ordering—whether across a flat array, a pointer-based tree, or an interval hierarchy—and you unlock **decrease and conquer**.
+
+Decrease and conquer solves a problem by reducing it to a single smaller subproblem, recursively or iteratively. When each step discards half of the remaining search space using constant `O(1)` work, linear scans collapse into logarithmic `O(log n)` lookups. This guide traces that principle across three foundational structures—**Binary Search** for static sorted spaces, **Binary Search Trees (BSTs)** for dynamic ordered sets, and **Segment Trees** for mutable range aggregations—with practical C# implementations. Segment trees share the halving idea, but construction and range queries can visit both children, so they are not strictly decrease-and-conquer algorithms.
+
+---
+
+## 1. The Decrease and Conquer Paradigm
+
+Unlike **divide and conquer**—which splits a problem into multiple independent subproblems that must all be solved and merged—**decrease and conquer** focuses exclusively on one smaller subproblem per step.
+
+When every step halves the problem size with `O(1)` decision or combination overhead, the runtime follows a clean recurrence relation:
+
+`T(n) = T(n/2) + O(1)`
+
+Solving this recurrence yields `O(log n)` time. Beyond theoretical elegance, mastering this paradigm pays high practical dividends: binary search and binary search trees are recurring topics in technical interviews.
+
+The core engineering question is *how* your data behaves: static arrays, dynamic ordered collections, and mutable interval aggregates each impose different constraints—and each calls for a specialized logarithmic structure.
+
+---
+
+## 2. Binary Search: Sorted Arrays, Bounds, and Monotonicity
+
+Binary search is the canonical realization of decrease and conquer. Given a sorted array or string of length `n`, comparing a target against the midpoint immediately eliminates half of the remaining elements.
+
+### 2.1 Exact-Target Search and Overflow-Safe Midpoints
+
+In the standard formulation, two inclusive pointers `l` and `r` start at `0` and `nums.Length - 1`—for example, searching for `t = 7` in `[1, 3, 4, 6, 7, 8, 10, 13, 14, 18, 19, 21, 24, 37, 40, 45, 71]`. While `l <= r`, we evaluate the middle element and either return `mid`, narrow right (`l = mid + 1`), or narrow left (`r = mid - 1`). Once `l > r`, the search space is exhausted and we return `-1`.
+
+```csharp
+public static int StandardBinarySearch(int[] nums, int target)
+{
+    int l = 0, r = nums.Length - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (nums[mid] == target)
+            return mid;
+        else if (nums[mid] < target)
+            l = mid + 1;
+        else
+            r = mid - 1;
+    }
+    return -1;
+}
+
+```
+
+In C#, where `int` is a 32-bit signed integer (`int.MaxValue` = 2,147,483,647), computing `l + (r - l) / 2` is not merely stylistic: for nonnegative array indices, it avoids the overflow that `(l + r) / 2` can cause. In an unchecked context, overflowing addition wraps around; in a checked context, it throws `OverflowException`.
+
+### 2.2 Lower Bound, Upper Bound, and C#'s Built-In `BinarySearch`
+
+Exact-target binary search breaks down as soon as you deal with **duplicates** or **insertion points**. Consider `nums = [1, 3, 4, 4, 4, 4, 6, 7, 8]`:
+
+* Searching for `t = 4` with the standard binary search above lands on a middle occurrence (index `4`), which cannot directly give you the predecessor value (`3`) or successor value (`6`) because the predecessor sits before the first `4` and the successor sits after the last `4`.
+* Searching for a missing value like `t = 5` returns `-1`, telling you nothing about where `5` belongs to maintain sorted order.
+
+Both cases are solved cleanly by **lower bound** and **upper bound** searches—the lowest and highest indices where a value can be inserted without violating sorted order:
+
+* **Lower Bound (`l`):** The first index where `v >= t`. All elements in `[0, l - 1]` are strictly less than `t`, and all elements in `[l, n)` are `>= t`. For `t = 4`, the lower bound is index `2`.
+* **Upper Bound (`u`):** The first index where `v > t`. All elements in `[0, u - 1]` are `<= t`, and all elements in `[u, n)` are strictly greater than `t`. For `t = 4`, the upper bound is index `6`. For a missing value like `t = 5`, both bounds collapse to the same insertion index (`6`).
+
+In `LowerBound`, hitting `target <= nums[mid]` does not terminate the loop—we keep pushing left (`r = mid - 1`) until `l > r`, leaving `l` at `r + 1`, the leftmost valid slot where `v >= t`. In `UpperBound`, we invert the inequality (`target >= nums[mid]`) and push right (`l = mid + 1`).
+
+```csharp
+public static int LowerBound(int[] nums, int target)
+{
+    int l = 0, r = nums.Length - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (target <= nums[mid]) // push as far left as possible
+            r = mid - 1;
+        else
+            l = mid + 1;
+    }
+    return l;
+}
+
+public static int UpperBound(int[] nums, int target)
+{
+    int l = 0, r = nums.Length - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (target >= nums[mid]) // push as far right as possible
+            l = mid + 1;
+        else
+            r = mid - 1;
+    }
+    return l;
+}
+
+```
+
+Tracing `LowerBound` on `[1, 3, 4, 4, 4, 4, 6, 7, 8]` illustrates how `l` converges cleanly in both present and absent cases:
+
+| Target | Step 0 | Step 1 | Step 2 | Exit Condition & Result |
+| --- | --- | --- | --- | --- |
+| **`t = 4`** | `l=0, r=8, mid=4` (`4 <= 4` `->` `r=3`) | `l=0, r=3, mid=1` (`4 > 3` `->` `l=2`) | `l=2, r=3, mid=2` (`4 <= 4` `->` `r=1`) | `l=2 > r=1` `->` returns **`2`** |
+| **`t = 5`** | `l=0, r=8, mid=4` (`5 > 4` `->` `l=5`) | `l=5, r=8, mid=6` (`5 <= 6` `->` `r=5`) | `l=5, r=5, mid=5` (`5 > 4` `->` `l=6`) | `l=6 > r=5` `->` returns **`6`** |
+
+Two useful boundary identities fall straight out of these methods: `LowerBound(nums, t) - 1` returns the **last index where `value < target`**, while `UpperBound(nums, t) - 1` returns the **last index where `value <= target`**. Either result can be `-1` when no such element exists.
+
+**How this maps to .NET's BCL:** Unlike libraries that ship dedicated lower/upper bound helpers, `Array.BinarySearch(nums, target)` and `List<T>.BinarySearch(target)` only perform standard binary search:
+
+* When `target` is **missing**, they return a negative number whose bitwise complement (`~idx`) is the exact sorted insertion index (equivalent to both `LowerBound` and `UpperBound` for absent keys).
+* When `target` is **present with duplicates**, .NET makes no guarantee about *which* duplicate index is returned. Whenever you need guaranteed leftmost/rightmost boundaries or insertion order around duplicates, write `LowerBound` and `UpperBound` explicitly:
+
+```csharp
+// Insertion helper for a List<int> using explicit bounds
+public static void InsortLeft(List<int> list, int value)
+{
+    int l = 0, r = list.Count - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (value <= list[mid]) r = mid - 1;
+        else l = mid + 1;
+    }
+    list.Insert(l, value);
+}
+
+public static void InsortRight(List<int> list, int value)
+{
+    int l = 0, r = list.Count - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (value >= list[mid]) l = mid + 1;
+        else r = mid - 1;
+    }
+    list.Insert(l, value);
+}
+
+```
+
+Finding the insertion position takes `O(log n)` time, but `List<T>.Insert` still takes `O(n)` time in the worst case because it shifts elements.
+
+### 2.3 Beyond Sorted Arrays: Monotonic Boundaries, Rotations, and Functions
+
+Binary search does not require an explicit sorted array—it only requires a **monotonic decision boundary** or partial ordering that lets you discard half the domain at every step.
+
+#### First Bad Version (LeetCode 278)
+
+Suppose versions `1..n` follow a rule where every version after a faulty release is also bad (e.g., for `n = 5` and first bad version `4`, `IsBadVersion(3)` is `false` while `4` and `5` are `true`). Assume `n >= 1` and at least one bad version exists, as in the problem's contract. Mapping the API across `[1, n]` produces a monotonic boolean sequence `[F, ..., F, T, ..., T]`. Finding the first bad version is identical to finding the lower bound of `true`:
+
+```csharp
+public int FirstBadVersion(int n, Func<int, bool> isBadVersion)
+{
+    int l = 1, r = n;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (isBadVersion(mid))
+            r = mid - 1;
+        else
+            l = mid + 1;
+    }
+    return l;
+}
+
+```
+
+#### Search in Rotated Sorted Array (LeetCode 33 & 81)
+
+Rotating a distinct ascending array like `[0, 1, 2, 4, 5, 6, 7]` at an unknown pivot produces arrays like `[4, 5, 6, 7, 0, 1, 2]` or `[7, 0, 1, 2, 4, 5, 6]`. Rotation introduces at most one drop between a peak `a_h` and trough `a_l`, splitting the array into two ascending runs. Therefore, for any midpoint `mid`, **at least one half is guaranteed to be sorted**:
+
+* If `nums[l] < nums[mid]`, the left half is sorted; search left if `nums[l] <= target && target < nums[mid]`, otherwise search right.
+* If `nums[l] > nums[mid]`, the right half is sorted; search right if `nums[mid] < target && target <= nums[r]`, otherwise search left.
+* If `nums[l] == nums[mid]` (in a distinct array, this happens only when `l == mid`, e.g., `[1, 3]`), move right (`l++`).
+
+```csharp
+public static int RotatedBinarySearch(int[] nums, int target)
+{
+    int l = 0, r = nums.Length - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (nums[mid] == target)
+            return mid;
+
+        // Left half is sorted
+        if (nums[l] < nums[mid])
+        {
+            if (nums[l] <= target && target < nums[mid])
+                r = mid - 1;
+            else
+                l = mid + 1;
+        }
+        // Right half is sorted
+        else if (nums[l] > nums[mid])
+        {
+            if (nums[mid] < target && target <= nums[r])
+                l = mid + 1;
+            else
+                r = mid - 1;
+        }
+        // l == mid (distinct array) or ambiguous duplicate boundary
+        else
+        {
+            l++;
+        }
+    }
+    return -1;
+}
+
+```
+
+When duplicates are allowed (LeetCode 81), `nums[l] == nums[mid]` becomes genuinely ambiguous: in `[1, 3, 1, 1, 1]` the target `3` lies left, while in `[1, 1, 3]` it lies right. Incrementing `l++` safely resolves the tie, degrading worst-case complexity to `O(n)` when nearly all elements are identical.
+
+#### Solving Monotonic Functions: Arranging Coins (LeetCode 441)
+
+A monotonic function on a suitable search interval (such as `y = x`, `y = x^2 + 1` for `x >= 0`, or `y = sqrt(x)` for `x >= 0`) can be searched via a three-step framework:
+
+1. Define a search space `[x_l, x_r]` for the input `x`.
+2. For an **equation** on integers, use standard binary search to find `x_t` such that `f(x_t) = y_t`. For continuous domains, use floating-point bisection with an iteration limit or interval-width tolerance; an exact solution may not be representable.
+3. For an **inequation**, use lower-bound or upper-bound search to find the first or last `x_t` satisfying the constraint.
+
+In **Arranging Coins (L441)**, `n` coins are arranged in a staircase where row `k` has `k` coins, and we want the number of complete rows (e.g., `n = 5` completes 2 rows with 2 coins left over). Because `x` complete rows consume `x(x + 1) / 2` coins, we want the largest integer `x` satisfying:
+
+`x(x + 1) / 2 <= n`
+
+While a closed-form quadratic formula exists—`(int)((Math.Sqrt(1 + 8L * n) - 1) / 2)`—binary search solves it directly via upper-bound minus 1 over `[1, n]`. Note the `long` cast inside `IsValid` to prevent 32-bit multiplication overflow when `mid` is large:
+
+```csharp
+public static int ArrangeCoins(int n)
+{
+    bool IsValid(int row) => (long)row * (row + 1L) / 2 <= n;
+
+    int l = 1, r = n;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (IsValid(mid))
+            l = mid + 1;
+        else
+            r = mid - 1;
+    }
+    return l - 1;
+}
+
+```
+
+### 2.4 Boundary Conventions, 2D Mapping, and Practice Roadmap
+
+Two pointer conventions dominate binary search implementations, illustrated by **Search Insert Position (LeetCode 35)**—returning the target's index or its insertion slot (e.g., on `[1, 3, 5, 6]`: `5 -> 2`, `2 -> 1`, `7 -> 4`, `0 -> 0`):
+
+```csharp
+// Exclusive right pointer: [l, r)
+public static int SearchInsertExclusive(int[] nums, int target)
+{
+    int l = 0, r = nums.Length;
+    while (l < r)
+    {
+        int mid = l + (r - l) / 2;
+        if (nums[mid] < target)
+            l = mid + 1;
+        else if (nums[mid] > target)
+            r = mid;       // exclusive bound: keep mid as upper fence
+        else
+            return mid;
+    }
+    return l;
+}
+
+// Inclusive right pointer: [l, r]
+public static int SearchInsertInclusive(int[] nums, int target)
+{
+    int l = 0, r = nums.Length - 1;
+    while (l <= r)
+    {
+        int mid = l + (r - l) / 2;
+        if (target > nums[mid])
+            l = mid + 1;
+        else if (target < nums[mid])
+            r = mid - 1;   // inclusive bound: exclude mid
+        else
+            return mid;
+    }
+    return l;
+}
+
+```
+
+Both versions achieve `O(log n)` time and `O(1)` space without recursion. Pick one convention and keep `r`'s initialization, loop condition, and shrink update strictly aligned.
+
+In **Search a 2D Matrix (LeetCode 74)**, an `m x n` matrix where each row is sorted and every row begins strictly larger than the previous row's end behaves as a single 1D sorted array of length `m * n`. Mapping a 1D midpoint to `(mid / cols, mid % cols)` yields `O(log(m * n)) = O(log m + log n)` search with zero extra allocations. This example assumes non-null rows of equal length and a total element count that fits in `int`, as in the problem's constraints:
+
+```csharp
+public static bool SearchMatrix(int[][] matrix, int target)
+{
+    if (matrix is null || matrix.Length == 0 || matrix[0].Length == 0)
+        return false;
+
+    int rows = matrix.Length;
+    int cols = matrix[0].Length;
+    int low = 0, high = rows * cols - 1;
+
+    while (low <= high)
+    {
+        int mid = low + (high - low) / 2;
+        int num = matrix[mid / cols][mid % cols];
+
+        if (num == target)
+            return true;
+        else if (num < target)
+            low = mid + 1;
+        else
+            high = mid - 1;
+    }
+    return false;
+}
+
+```
+
+To drill all three binary search archetypes, practice across these clusters:
+
+* **Standard & Bounds:** Binary Search (L704), Search Insert Position (L35), Valid Triangle Number (L611)
+* **Rotated Arrays:** Search in Rotated Sorted Array (L33, L81), Find Minimum in Rotated Sorted Array (L153, L154)
+* **Search on Result Space / Monotonic Functions:** Sqrt(x) (L69), Valid Perfect Square (L367), Arranging Coins (L441), Russian Doll Envelopes (L354), Max Sum of Rectangle No Larger Than K (L363)
+
+---
+
+## 3. Binary Search Trees: Making Logarithmic Search Dynamic
+
+A sorted array gives `O(log n)` search, but mutating it is costly: inserting or deleting an element forces shifting elements in `O(n)` linear time. **Binary Search Trees (BSTs)** remove that bottleneck by encoding sorted order into a dynamic tree structure, supporting search, insertion, deletion, min/max lookup, and predecessor/successor queries in `O(h)` time, where `h` is the tree height. A self-balancing BST guarantees `O(log n)` height; the plain BST below does not, and sorted insertion can produce `O(n)` height. BSTs underpin ordered dictionaries and sets; heaps are the usual choice for priority queues.
+
+### 3.1 The BST Invariant and the Duplicate Dilemma
+
+Unlike a heap's parent-child ordering, a standard BST enforces a subtree-wide invariant: for any node `x`, **all keys in `x`'s left subtree are strictly smaller than `x`'s key, and all keys in `x`'s right subtree are strictly larger**. Comparing a target against the current node discards an entire subtree, mirroring binary search. Moreover, an **in-order traversal** (`left -> root -> right`) visits every node in ascending sorted order, turning the BST into both a search structure and an incremental sorting algorithm.
+
+```text
+          8
+        /   \
+       3     10
+      / \      \
+     1   6      14
+        / \    /
+       4   7  13
+
+```
+
+**Handling Duplicates:** Relaxing the invariant to `l.key <= x.key < r.key` (or vice versa) introduces a structural pitfall: identical keys can end up separated across non-contiguous levels of the tree, complicating duplicate detection and deletion. A cleaner design is to **keep keys unique in the tree and store an occurrence counter on each node**, trading a few extra bytes per node for dramatically simpler tree operations.
+
+### 3.2 Searching, Inserting, and Building in `O(h)` Time
+
+Searching starts at the root and branches left or right until finding the target or hitting `null`, taking `O(h)` time where `h` is the tree height (`~ log n` when balanced). Because recursive search is tail-recursive, converting it to an iterative loop avoids stack frame overhead:
+
+```csharp
+public sealed class BiNode
+{
+    public int Val { get; set; }
+    public BiNode? Left { get; set; }
+    public BiNode? Right { get; set; }
+    public BiNode? Parent { get; set; } // optional parent pointer
+
+    public BiNode(int val) => Val = val;
+}
+
+public static BiNode? SearchRecursive(BiNode? root, int target)
+{
+    if (root is null || root.Val == target)
+        return root;
+
+    return target < root.Val
+        ? SearchRecursive(root.Left, target)
+        : SearchRecursive(root.Right, target);
+}
+
+public static BiNode? SearchIterative(BiNode? root, int key)
+{
+    while (root is not null && root.Val != key)
+    {
+        root = root.Val < key ? root.Right : root.Left;
+    }
+    return root;
+}
+
+```
+
+Insertion follows the exact same path down to a `null` slot and attaches a new `BiNode(t)`. The iterative variant tracks a parent pointer `p` to handle an empty tree (`p is null`) or attach to `p.Left` / `p.Right`:
+
+```csharp
+public static BiNode InsertRecursive(BiNode? root, int t)
+{
+    if (root is null)
+        return new BiNode(t);
+
+    if (t < root.Val)
+        root.Left = InsertRecursive(root.Left, t);
+    else if (t > root.Val)
+        root.Right = InsertRecursive(root.Right, t);
+
+    return root;
+}
+
+public static BiNode InsertIterative(BiNode? root, int t)
+{
+    BiNode? parent = null;
+    BiNode? curr = root;
+
+    while (curr is not null)
+    {
+        if (curr.Val == t)
+            return root!;
+
+        parent = curr;
+        curr = t > curr.Val ? curr.Right : curr.Left;
+    }
+
+    var newNode = new BiNode(t);
+    if (parent is null)
+        return newNode;
+
+    if (t > parent.Val)
+        parent.Right = newNode;
+    else
+        parent.Left = newNode;
+
+    return root!;
+}
+
+```
+
+Building a BST from a list of keys like `[8, 3, 10, 1, 6, 14, 4, 7, 13]` inserts each key sequentially, taking `O(n log n)` time if height stays logarithmic. For this unbalanced implementation, sorted input instead takes `O(n^2)` construction time. The examples keep keys unique and ignore duplicate insertions; an occurrence counter is a separate extension.
+
+### 3.3 Navigating Order: Min, Max, Successor, and Predecessor
+
+Because smaller keys always go left and larger keys always go right, the **minimum** is the leftmost node and the **maximum** is the rightmost node—both reachable in `O(h)` time:
+
+```csharp
+public static BiNode? Minimum(BiNode? root)
+{
+    while (root?.Left is not null)
+        root = root.Left;
+    return root;
+}
+
+public static BiNode? Maximum(BiNode? root)
+{
+    while (root?.Right is not null)
+        root = root.Right;
+    return root;
+}
+
+```
+
+Finding the **in-order successor** (smallest key strictly greater than `x`) and **in-order predecessor** (largest key strictly smaller than `x`) avoids a linear scan—and with parent pointers, tree structure alone is enough without even comparing keys.
+
+Using the BST `[8, 3, 10, 1, 6, 14, 4, 7, 13]`:
+
+**Successor of `x`:**
+
+* If `x` has a right subtree (e.g., node `3`), its successor is `Minimum(x.Right)` (node `4`).
+* Otherwise, walk upward through ancestors to find the first **left-child-to-parent** edge; that parent is the successor. For a left child like `4`, its direct parent `6` is the successor. For a right child like `7`, climbing `7 -> 6 -> 3 -> 8` stops when `3` is seen as the left child of `8`, making `8` the successor. (Only the maximum node has no successor.)
+
+* **Predecessor of `x`:** Completely symmetric—return `Maximum(x.Left)` if a left subtree exists; otherwise climb upward to the first **right-child-to-parent** edge.
+
+Both operations can be implemented top-down (tracking the last left/right turn from the root with no parent pointers) or bottom-up using parent pointers:
+
+```csharp
+// --- Top-down (no parent pointers required) ---
+
+public static BiNode? SuccessorInorder(BiNode? root, BiNode? node)
+{
+    if (node is null) return null;
+    if (node.Right is not null) return Minimum(node.Right);
+
+    BiNode? succ = null;
+    while (root is not null)
+    {
+        if (node.Val < root.Val)
+        {
+            succ = root;
+            root = root.Left;
+        }
+        else if (node.Val > root.Val)
+        {
+            root = root.Right;
+        }
+        else
+        {
+            break;
+        }
+    }
+    return succ;
+}
+
+public static BiNode? PredecessorInorder(BiNode? root, BiNode? node)
+{
+    if (node is null) return null;
+    if (node.Left is not null) return Maximum(node.Left);
+
+    BiNode? pred = null;
+    while (root is not null)
+    {
+        if (node.Val > root.Val)
+        {
+            pred = root;
+            root = root.Right;
+        }
+        else if (node.Val < root.Val)
+        {
+            root = root.Left;
+        }
+        else
+        {
+            break;
+        }
+    }
+    return pred;
+}
+
+// --- Bottom-up (using parent pointers) ---
+
+public static BiNode? FindNodeAddParent(BiNode? root, int target)
+{
+    if (root is null || root.Val == target)
+        return root;
+
+    if (target < root.Val)
+    {
+        if (root.Left is not null) root.Left.Parent = root;
+        return FindNodeAddParent(root.Left, target);
+    }
+    else
+    {
+        if (root.Right is not null) root.Right.Parent = root;
+        return FindNodeAddParent(root.Right, target);
+    }
+}
+
+private static BiNode? ClimbForSuccessor(BiNode? node)
+{
+    if (node?.Parent is null) return null;
+    return node.Val < node.Parent.Val ? node.Parent : ClimbForSuccessor(node.Parent);
+}
+
+public static BiNode? SuccessorWithParent(BiNode? node)
+{
+    if (node is null) return null;
+    return node.Right is not null ? Minimum(node.Right) : ClimbForSuccessor(node);
+}
+
+private static BiNode? ClimbForPredecessor(BiNode? node)
+{
+    if (node?.Parent is null) return null;
+    return node.Val > node.Parent.Val ? node.Parent : ClimbForPredecessor(node.Parent);
+}
+
+public static BiNode? PredecessorWithParent(BiNode? node)
+{
+    if (node is null) return null;
+    return node.Left is not null ? Maximum(node.Left) : ClimbForPredecessor(node);
+}
+
+```
+
+Both approaches run in `O(h)` time: `O(log n)` when balanced, up to `O(n)` when skewed. The top-down examples assume `node` belongs to the supplied tree. The bottom-up examples require valid parent links: `FindNodeAddParent` fills them along the searched path in a freshly built tree. The insertion and deletion routines here do not maintain parent links, so use the top-down methods after mutations, or maintain all parent pointers as part of every mutation.
+
+### 3.4 Surgical Node Deletion and Range Pruning
+
+Deleting a node must preserve the BST invariant across three structural cases (referencing `[8, 3, 10, 1, 6, 14, 4, 7, 13]`):
+
+1. **Leaf node (no children):** Simply remove it (e.g., `1`, `4`, `7`, or `13`).
+2. **One child:** Replace the deleted node with its sole child (e.g., deleting `14` promotes `13` into its place).
+3. **Two children:** Replace the node's value with either its **in-order successor** (minimum of `root.Right`) or **in-order predecessor** (maximum of `root.Left`), then remove that successor/predecessor from its original subtree (e.g., deleting `3` replaces it with `4` or `1`).
+
+```csharp
+private static (BiNode? MinNode, BiNode? UpdatedSubtree) ExtractMinimum(BiNode? root)
+{
+    if (root is null)
+        return (null, null);
+
+    if (root.Left is not null)
+    {
+        var (mini, updatedLeft) = ExtractMinimum(root.Left);
+        root.Left = updatedLeft;
+        return (mini, root);
+    }
+
+    // Return root.Right so any right subtree attached to the successor is preserved
+    return (root, root.Right);
+}
+
+private static BiNode? DeleteNode(BiNode? root)
+{
+    if (root is null)
+        return null;
+
+    // Case 1: Leaf node
+    if (root.Left is null && root.Right is null)
+        return null;
+
+    // Case 3: Two children -> copy successor value and remove successor
+    if (root.Left is not null && root.Right is not null)
+    {
+        var (succ, updatedRight) = ExtractMinimum(root.Right);
+        root.Val = succ!.Val;
+        root.Right = updatedRight;
+        return root;
+    }
+
+    // Case 2: One child -> promote the entire child subtree
+    return root.Left ?? root.Right;
+}
+
+public static BiNode? Delete(BiNode? root, int target)
+{
+    if (root is null)
+        return null;
+
+    if (root.Val == target)
+        return DeleteNode(root);
+
+    if (target > root.Val)
+        root.Right = Delete(root.Right, target);
+    else
+        root.Left = Delete(root.Left, target);
+
+    return root;
+}
+
+```
+
+> **Implementation note:** Returning `(root, root.Right)` in `ExtractMinimum` ensures we don't drop a right child attached to the successor, and returning `root.Left ?? root.Right` directly in Case 2 preserves the entire child subtree rather than copying a single value and severing grandchildren.
+
+The BST invariant also enables **tree pruning** on range queries. In **Range Sum of BST (LeetCode 938)**—summing all node values in `[L, R]`—we skip entire branches whenever `root.Val` falls outside the interval:
+
+```csharp
+public static int RangeSumBst(BiNode? root, int low, int high)
+{
+    if (root is null)
+        return 0;
+
+    if (root.Val < low)  // entire left subtree is < low; prune it
+        return RangeSumBst(root.Right, low, high);
+
+    if (root.Val > high) // entire right subtree is > high; prune it
+        return RangeSumBst(root.Left, low, high);
+
+    return root.Val
+         + RangeSumBst(root.Left, low, high)
+         + RangeSumBst(root.Right, low, high);
+}
+
+```
+
+While worst-case time remains `O(n)` when `[L, R]` spans the entire tree, pruning eliminates irrelevant subtrees on narrow queries. Pair BST mechanics with foundational traversal exercises to build fluency: Binary Tree Preorder/Inorder/Postorder (L144, L94, L145), N-ary Tree Traversals (L589, L590, L429), Zigzag Level Order (L103), and Construct Binary Tree from Preorder and Inorder Traversal (L105).
+
+---
+
+## 4. Segment Trees: Logarithmic Range Queries Over Dynamic Arrays
+
+Binary Search and BSTs target individual keys. What if you need **contiguous range aggregations**—sum, minimum, maximum, greatest common divisor (GCD), or least common multiple (LCM) over `a[l..r]`—while array elements are continuously updated in place?
+
+### 4.1 The Range Query Trade-Off
+
+Naive approaches fail when arrays are large and updates are frequent:
+
+* **Compute on the fly:** `O(1)` extra space and `O(1)` updates, but every query scans `O(n)` elements.
+* **Precompute all ranges in a dictionary:** Expected `O(1)` queries, but storing all subarrays requires `O(n^2)` space, and updating a central element affects `O(n^2)` overlapping range entries in the worst case.
+
+For sums, [prefix sums]({% post_url 2026-12-08-Mastering-Prefix-Sum-In-CSharp-Patterns-And-Combinations %}) provide `O(1)` queries with `O(n)` space, but a point update can require changing `O(n)` prefix entries.
+
+A **Segment Tree** halves the index range itself, balancing all three dimensions: **`O(log n)` queries, `O(log n)` updates, and `O(n)` space**. Point updates follow a single path (decrease and conquer), while construction and range queries can split into two subproblems (divide and conquer).
+
+### 4.2 Anatomy of a Static Full Binary Tree
+
+A Segment Tree is a **static full binary tree**: once built for an array `A` of length `n`, its topology cannot be structurally reshaped, even though individual element values update in place. Its structure obeys four rules:
+
+1. The root represents the entire array `A[0..n-1]`.
+2. Each internal node represents a contiguous interval `A[i..j]` (`0 <= i < j < n`).
+3. Each leaf represents a single element `A[i]` (`0 <= i < n`).
+4. Every parent covering `[i, j]` splits at midpoint `m = (i + j) / 2`, assigning `[i, m]` to its left child and `[m + 1, j]` to its right child.
+
+Halving the interval at every level gives `O(log n)` height. For `n > 0`, with `n` leaves and `n - 1` internal nodes, the tree contains **exactly `2n - 1` nodes**, guaranteeing `O(n)` space. Like a heap, it can be implemented explicitly with node objects or implicitly inside a flat array.
+
+For `nums = [2, 9, 4, 5, 8, 7]` (Range Sum), the tree looks like this:
+
+```text
+                    [0..5]: 35
+                 /              \
+          [0..2]: 15          [3..5]: 20
+           /      \            /      \
+      [0..1]: 11  [2]: 4  [3..4]: 13  [5]: 7
+       /     \             /     \
+    [0]: 2  [1]: 9      [3]: 5  [4]: 8
+
+```
+
+### 4.3 Implementing Mutable Range Queries (LeetCode 307)
+
+On `nums = [2, 9, 4, 5, 8, 7]`, `SumRange(0, 2)` returns `15`; calling `Update(1, 3)` changes index `1` from `9` to `3`; and a subsequent `SumRange(0, 2)` returns `9`.
+
+The explicit node implementation splits cleanly into three recursive operations:
+
+1. **Construction (`Build`) — `O(n)` time and space:** Recursively bisects `[s, e]` down to leaves (`s == e`), then merges `left.Val + right.Val` bottom-up.
+2. **Range Query (`RangeQuery`) — `O(log n)` time:** Returns `root.Val` on an exact interval match (`s == i && e == j`). Otherwise, routes purely left (`j <= m`), purely right (`i > m`), or splits across the midpoint into `[i, m]` and `[m + 1, j]` and sums both results.
+3. **Point Update (`Update`) — `O(log n)` time:** Walks down to leaf `[i, i]` (no split case required), overwrites `root.Val = val`, and backtracks to the root recomputing `root.Left.Val + root.Right.Val` in place.
+
+```csharp
+public sealed class SegmentTreeNode
+{
+    public int Val { get; set; }
+    public int Start { get; }
+    public int End { get; }
+    public SegmentTreeNode? Left { get; set; }
+    public SegmentTreeNode? Right { get; set; }
+
+    public SegmentTreeNode(int val, int start, int end)
+    {
+        Val = val;
+        Start = start;
+        End = end;
+    }
+}
+
+public sealed class NumArray
+{
+    private readonly int _n;
+    private readonly SegmentTreeNode? _root;
+
+    public NumArray(int[] nums)
+    {
+        ArgumentNullException.ThrowIfNull(nums);
+        _n = nums.Length;
+        _root = _n > 0 ? Build(nums, 0, _n - 1) : null;
+    }
+
+    private static SegmentTreeNode? Build(int[] nums, int s, int e)
+    {
+        if (s > e)
+            return null;
+
+        if (s == e)
+            return new SegmentTreeNode(nums[s], s, e);
+
+        int m = s + (e - s) / 2;
+        var left = Build(nums, s, m)!;
+        var right = Build(nums, m + 1, e)!;
+
+        return new SegmentTreeNode(left.Val + right.Val, s, e)
+        {
+            Left = left,
+            Right = right
+        };
+    }
+
+    public void Update(int index, int val)
+    {
+        if (index < 0 || index >= _n)
+            throw new ArgumentOutOfRangeException(nameof(index));
+
+        Update(_root!, 0, _n - 1, index, val);
+    }
+
+    private static void Update(SegmentTreeNode root, int s, int e, int i, int val)
+    {
+        if (s == e && e == i)
+        {
+            root.Val = val;
+            return;
+        }
+
+        int m = s + (e - s) / 2;
+        if (i <= m)
+            Update(root.Left!, s, m, i, val);
+        else
+            Update(root.Right!, m + 1, e, i, val);
+
+        root.Val = root.Left!.Val + root.Right!.Val;
+    }
+
+    public int SumRange(int left, int right)
+    {
+        if (left < 0 || left >= _n)
+            throw new ArgumentOutOfRangeException(nameof(left));
+        if (right < left || right >= _n)
+            throw new ArgumentOutOfRangeException(nameof(right));
+
+        return RangeQuery(_root, left, right, 0, _n - 1);
+    }
+
+    private static int RangeQuery(SegmentTreeNode? root, int i, int j, int s, int e)
+    {
+        if (root is null)
+            return 0;
+
+        if (s == i && e == j)
+            return root.Val;
+
+        int m = s + (e - s) / 2;
+        if (j <= m)
+            return RangeQuery(root.Left, i, j, s, m);
+
+        if (i > m)
+            return RangeQuery(root.Right, i, j, m + 1, e);
+
+        return RangeQuery(root.Left, i, m, s, m)
+             + RangeQuery(root.Right, m + 1, j, m + 1, e);
+    }
+}
+
+```
+
+This example targets .NET 6 or later (`ArgumentNullException.ThrowIfNull`) with nullable reference types enabled. It accepts an empty array at construction, but rejects updates and range queries when no valid indices exist. The `int` sums assume all aggregates fit in 32 bits; use `long` for node values and query results when larger sums are possible.
+
+Generalizing this template to **Range Minimum**, **Range Maximum**, or **GCD** queries requires changing the merge operation inside `Build`, `Update`, and the split branch of `RangeQuery`. If the implementation permits empty or disjoint queries, its identity value must also match the operation: `0` for sum and GCD, `int.MaxValue` for minimum, and `int.MinValue` for maximum.
+
+A contiguous query remains `O(log n)` even when it splits: at each depth only the two boundary paths need further expansion, and fully covered intervals return their cached aggregates immediately.
+
+---
+
+## 5. Choosing the Right Logarithmic Structure
+
+All three structures exploit ordered or hierarchical search spaces, trading structural flexibility against memory and update mechanics:
+
+| Structure / Algorithm | Primary Problem Solved | Query / Search | Update / Insert / Delete | Space | Key Requirement |
+| --- | --- | --- | --- | --- | --- |
+| **Binary Search (Sorted Array)** | Exact match, lower/upper bounds, monotonic functions | `O(log n)` | `O(n)` (element shifting) | `O(1)` iterative | Sorted array or monotonic search space |
+| **Binary Search Tree (BST)** | Dynamic ordered dictionary or set, ordered traversal | `O(h)`; `O(log n)` balanced, `O(n)` worst case | `O(h)`; `O(log n)` balanced, `O(n)` worst case | `O(n)` nodes | Left subtree `<` node `<` right subtree; balance needed for logarithmic height |
+| **Segment Tree** | Dynamic range queries (sum, min, max, GCD, LCM) | `O(log n)` | `O(log n)` point update | `O(n)` (`2n - 1` nodes for `n > 0`) | Static full binary tree over fixed-length array |
+
+When your data is static and sorted—or when the solution space itself is monotonic—**Binary Search** delivers `O(log n)` answers with constant extra memory. When keys arrive and depart dynamically while order still matters, a **Binary Search Tree** moves insertions and deletions into logarithmic time as long as balance is preserved. And when you need to aggregate arbitrary contiguous intervals over an array that mutates in place, a **Segment Tree** bisects the index space itself, converting linear scans into `O(log n)` tree traversals. Together, they illustrate how imposing the right structure turns brute-force linear work into logarithmic speed.
