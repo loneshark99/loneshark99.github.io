@@ -33,30 +33,44 @@ The core engineering question is *how* your data behaves: static arrays, dynamic
 
 Binary search is the canonical realization of decrease and conquer. Given a sorted array or string of length `n`, comparing a target against the midpoint immediately eliminates half of the remaining elements.
 
+### One Closed-Interval Template
+
+The binary-search implementations below consistently use **inclusive bounds `[left, right]`**, `while (left <= right)`, and `mid = left + (right - left) / 2`. Boundary searches also keep an explicit **`ans`**, so you do not need to infer the answer from the final pointer positions.
+
+| Goal | When the midpoint qualifies | Where to search next | Initial `ans` |
+| --- | --- | --- | --- |
+| Exact match | Return immediately | Otherwise discard the half that cannot contain the target | Not needed |
+| First qualifying value / minimize an answer | Save `ans = mid` | `right = mid - 1` | A problem-specific fallback, such as `nums.Length` for an insertion index |
+| Last qualifying value / maximize an answer | Save `ans = mid` | `left = mid + 1` | A problem-specific fallback, such as `0` for zero complete rows |
+
+The bounds, predicate, fallback, and direction of the successful branch depend on the problem. Rotated-array target search retains this loop and midpoint, but needs extra logic to identify the sorted half; duplicate ties can require shrinking by one. BST and segment-tree traversals later in the article are different algorithms and do not use this array-search template.
+
 ### 2.1 Exact-Target Search and Overflow-Safe Midpoints
 
-In the standard formulation, two inclusive pointers `l` and `r` start at `0` and `nums.Length - 1`—for example, searching for `t = 7` in `[1, 3, 4, 6, 7, 8, 10, 13, 14, 18, 19, 21, 24, 37, 40, 45, 71]`. While `l <= r`, we evaluate the middle element and either return `mid`, narrow right (`l = mid + 1`), or narrow left (`r = mid - 1`). Once `l > r`, the search space is exhausted and we return `-1`.
+In the standard formulation, two inclusive pointers `left` and `right` start at `0` and `nums.Length - 1`—for example, searching for `t = 7` in `[1, 3, 4, 6, 7, 8, 10, 13, 14, 18, 19, 21, 24, 37, 40, 45, 71]`. While `left <= right`, we evaluate the middle element and either return `mid`, narrow right (`left = mid + 1`), or narrow left (`right = mid - 1`). Once `left > right`, the search space is exhausted and we return `-1`. No `ans` is necessary because a match returns immediately.
 
 ```csharp
 public static int StandardBinarySearch(int[] nums, int target)
 {
-    int l = 0, r = nums.Length - 1;
-    while (l <= r)
+    int left = 0;
+    int right = nums.Length - 1;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
+        int mid = left + (right - left) / 2;
         if (nums[mid] == target)
             return mid;
         else if (nums[mid] < target)
-            l = mid + 1;
+            left = mid + 1;
         else
-            r = mid - 1;
+            right = mid - 1;
     }
     return -1;
 }
 
 ```
 
-In C#, where `int` is a 32-bit signed integer (`int.MaxValue` = 2,147,483,647), computing `l + (r - l) / 2` is not merely stylistic: for nonnegative array indices, it avoids the overflow that `(l + r) / 2` can cause. In an unchecked context, overflowing addition wraps around; in a checked context, it throws `OverflowException`.
+In C#, where `int` is a 32-bit signed integer (`int.MaxValue` = 2,147,483,647), computing `left + (right - left) / 2` is not merely stylistic: for nonnegative array indices, it avoids the overflow that `(left + right) / 2` can cause. In an unchecked context, overflowing addition wraps around; in a checked context, it throws `OverflowException`.
 
 ### 2.2 Lower Bound, Upper Bound, and C#'s Built-In `BinarySearch`
 
@@ -70,47 +84,65 @@ Both cases are solved cleanly by **lower bound** and **upper bound** searches—
 * **Lower Bound (`l`):** The first index where `v >= t`. All elements in `[0, l - 1]` are strictly less than `t`, and all elements in `[l, n)` are `>= t`. For `t = 4`, the lower bound is index `2`.
 * **Upper Bound (`u`):** The first index where `v > t`. All elements in `[0, u - 1]` are `<= t`, and all elements in `[u, n)` are strictly greater than `t`. For `t = 4`, the upper bound is index `6`. For a missing value like `t = 5`, both bounds collapse to the same insertion index (`6`).
 
-In `LowerBound`, hitting `target <= nums[mid]` does not terminate the loop—we keep pushing left (`r = mid - 1`) until `l > r`, leaving `l` at `r + 1`, the leftmost valid slot where `v >= t`. In `UpperBound`, we invert the inequality (`target >= nums[mid]`) and push right (`l = mid + 1`).
+Both bounds use the **first-qualifying-value** template. `LowerBound` qualifies when `nums[mid] >= target`; `UpperBound` qualifies when `nums[mid] > target`. In either method, save `ans = mid` and keep searching left for an earlier candidate. Initialize `ans = nums.Length`, the insertion index when no element qualifies.
 
 ```csharp
 public static int LowerBound(int[] nums, int target)
 {
-    int l = 0, r = nums.Length - 1;
-    while (l <= r)
+    int left = 0;
+    int right = nums.Length - 1;
+    int ans = nums.Length;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
-        if (target <= nums[mid]) // push as far left as possible
-            r = mid - 1;
+        int mid = left + (right - left) / 2;
+        if (nums[mid] >= target)
+        {
+            ans = mid;
+            right = mid - 1;
+        }
         else
-            l = mid + 1;
+        {
+            left = mid + 1;
+        }
     }
-    return l;
+    return ans;
 }
 
 public static int UpperBound(int[] nums, int target)
 {
-    int l = 0, r = nums.Length - 1;
-    while (l <= r)
+    int left = 0;
+    int right = nums.Length - 1;
+    int ans = nums.Length;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
-        if (target >= nums[mid]) // push as far right as possible
-            l = mid + 1;
+        int mid = left + (right - left) / 2;
+        if (nums[mid] > target)
+        {
+            ans = mid;
+            right = mid - 1;
+        }
         else
-            r = mid - 1;
+        {
+            left = mid + 1;
+        }
     }
-    return l;
+    return ans;
 }
 
 ```
 
-Tracing `LowerBound` on `[1, 3, 4, 4, 4, 4, 6, 7, 8]` illustrates how `l` converges cleanly in both present and absent cases:
+Tracing `LowerBound` on `[1, 3, 4, 4, 4, 4, 6, 7, 8]` illustrates how `ans` keeps the earliest candidate found so far. Here `L` and `R` abbreviate `left` and `right`, and `ans` starts at `9`:
 
 | Target | Step 0 | Step 1 | Step 2 | Exit Condition & Result |
 | --- | --- | --- | --- | --- |
-| **`t = 4`** | `l=0, r=8, mid=4` (`4 <= 4` `->` `r=3`) | `l=0, r=3, mid=1` (`4 > 3` `->` `l=2`) | `l=2, r=3, mid=2` (`4 <= 4` `->` `r=1`) | `l=2 > r=1` `->` returns **`2`** |
-| **`t = 5`** | `l=0, r=8, mid=4` (`5 > 4` `->` `l=5`) | `l=5, r=8, mid=6` (`5 <= 6` `->` `r=5`) | `l=5, r=5, mid=5` (`5 > 4` `->` `l=6`) | `l=6 > r=5` `->` returns **`6`** |
+| **`t = 4`** | `L=0, R=8, mid=4`: qualifies, `ans=4, R=3` | `L=0, R=3, mid=1`: fails, `L=2` | `L=2, R=3, mid=2`: qualifies, `ans=2, R=1` | `L=2 > R=1` returns **`ans=2`** |
+| **`t = 5`** | `L=0, R=8, mid=4`: fails, `L=5` | `L=5, R=8, mid=6`: qualifies, `ans=6, R=5` | `L=5, R=5, mid=5`: fails, `L=6` | `L=6 > R=5` returns **`ans=6`** |
 
 Two useful boundary identities fall straight out of these methods: `LowerBound(nums, t) - 1` returns the **last index where `value < target`**, while `UpperBound(nums, t) - 1` returns the **last index where `value <= target`**. Either result can be `-1` when no such element exists.
+
+For an **exact first occurrence**, compute `int ans = LowerBound(nums, target)` and return `ans < nums.Length && nums[ans] == target ? ans : -1`. For an **exact last occurrence**, compute `int ans = UpperBound(nums, target) - 1` and return `ans >= 0 && nums[ans] == target ? ans : -1`. Bounds locate insertion positions; the equality check distinguishes an occurrence from an absent target.
 
 **How this maps to .NET's BCL:** Unlike libraries that ship dedicated lower/upper bound helpers, `Array.BinarySearch(nums, target)` and `List<T>.BinarySearch(target)` only perform standard binary search:
 
@@ -121,26 +153,46 @@ Two useful boundary identities fall straight out of these methods: `LowerBound(n
 // Insertion helper for a List<int> using explicit bounds
 public static void InsortLeft(List<int> list, int value)
 {
-    int l = 0, r = list.Count - 1;
-    while (l <= r)
+    int left = 0;
+    int right = list.Count - 1;
+    int ans = list.Count;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
-        if (value <= list[mid]) r = mid - 1;
-        else l = mid + 1;
+        int mid = left + (right - left) / 2;
+        if (list[mid] >= value)
+        {
+            ans = mid;
+            right = mid - 1;
+        }
+        else
+        {
+            left = mid + 1;
+        }
     }
-    list.Insert(l, value);
+    list.Insert(ans, value);
 }
 
 public static void InsortRight(List<int> list, int value)
 {
-    int l = 0, r = list.Count - 1;
-    while (l <= r)
+    int left = 0;
+    int right = list.Count - 1;
+    int ans = list.Count;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
-        if (value >= list[mid]) l = mid + 1;
-        else r = mid - 1;
+        int mid = left + (right - left) / 2;
+        if (list[mid] > value)
+        {
+            ans = mid;
+            right = mid - 1;
+        }
+        else
+        {
+            left = mid + 1;
+        }
     }
-    list.Insert(l, value);
+    list.Insert(ans, value);
 }
 
 ```
@@ -158,16 +210,24 @@ Suppose versions `1..n` follow a rule where every version after a faulty release
 ```csharp
 public int FirstBadVersion(int n, Func<int, bool> isBadVersion)
 {
-    int l = 1, r = n;
-    while (l <= r)
+    int left = 1;
+    int right = n;
+    int ans = n;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
+        int mid = left + (right - left) / 2;
         if (isBadVersion(mid))
-            r = mid - 1;
+        {
+            ans = mid;
+            right = mid - 1;
+        }
         else
-            l = mid + 1;
+        {
+            left = mid + 1;
+        }
     }
-    return l;
+    return ans;
 }
 
 ```
@@ -176,40 +236,44 @@ public int FirstBadVersion(int n, Func<int, bool> isBadVersion)
 
 Rotating a distinct ascending array like `[0, 1, 2, 4, 5, 6, 7]` at an unknown pivot produces arrays like `[4, 5, 6, 7, 0, 1, 2]` or `[7, 0, 1, 2, 4, 5, 6]`. Rotation introduces at most one drop between a peak `a_h` and trough `a_l`, splitting the array into two ascending runs. Therefore, for any midpoint `mid`, **at least one half is guaranteed to be sorted**:
 
-* If `nums[l] < nums[mid]`, the left half is sorted; search left if `nums[l] <= target && target < nums[mid]`, otherwise search right.
-* If `nums[l] > nums[mid]`, the right half is sorted; search right if `nums[mid] < target && target <= nums[r]`, otherwise search left.
-* If `nums[l] == nums[mid]` (in a distinct array, this happens only when `l == mid`, e.g., `[1, 3]`), move right (`l++`).
+* If `nums[left] < nums[mid]`, the left half is sorted; search left if `nums[left] <= target && target < nums[mid]`, otherwise search right.
+* If `nums[left] > nums[mid]`, the right half is sorted; search right if `nums[mid] < target && target <= nums[right]`, otherwise search left.
+* If `nums[left] == nums[mid]` (in a distinct array, this happens only when `left == mid`, e.g., `[1, 3]`), move right (`left++`).
+
+This is still an **exact-match** search, so it returns immediately on a hit rather than saving `ans`. The closed interval and midpoint stay the same; choosing which half to discard requires the additional sorted-half checks.
 
 ```csharp
 public static int RotatedBinarySearch(int[] nums, int target)
 {
-    int l = 0, r = nums.Length - 1;
-    while (l <= r)
+    int left = 0;
+    int right = nums.Length - 1;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
+        int mid = left + (right - left) / 2;
         if (nums[mid] == target)
             return mid;
 
         // Left half is sorted
-        if (nums[l] < nums[mid])
+        if (nums[left] < nums[mid])
         {
-            if (nums[l] <= target && target < nums[mid])
-                r = mid - 1;
+            if (nums[left] <= target && target < nums[mid])
+                right = mid - 1;
             else
-                l = mid + 1;
+                left = mid + 1;
         }
         // Right half is sorted
-        else if (nums[l] > nums[mid])
+        else if (nums[left] > nums[mid])
         {
-            if (nums[mid] < target && target <= nums[r])
-                l = mid + 1;
+            if (nums[mid] < target && target <= nums[right])
+                left = mid + 1;
             else
-                r = mid - 1;
+                right = mid - 1;
         }
-        // l == mid (distinct array) or ambiguous duplicate boundary
+        // left == mid (distinct array) or ambiguous duplicate boundary
         else
         {
-            l++;
+            left++;
         }
     }
     return -1;
@@ -217,7 +281,7 @@ public static int RotatedBinarySearch(int[] nums, int target)
 
 ```
 
-When duplicates are allowed (LeetCode 81), `nums[l] == nums[mid]` becomes genuinely ambiguous: in `[1, 3, 1, 1, 1]` the target `3` lies left, while in `[1, 1, 3]` it lies right. Incrementing `l++` safely resolves the tie, degrading worst-case complexity to `O(n)` when nearly all elements are identical.
+When duplicates are allowed (LeetCode 81), `nums[left] == nums[mid]` becomes genuinely ambiguous: in `[1, 3, 1, 1, 1]` the target `3` lies left, while in `[1, 1, 3]` it lies right. Incrementing `left++` safely resolves the tie, degrading worst-case complexity to `O(n)` when nearly all elements are identical.
 
 #### Solving Monotonic Functions: Arranging Coins (LeetCode 441)
 
@@ -231,69 +295,69 @@ In **Arranging Coins (L441)**, `n` coins are arranged in a staircase where row `
 
 `x(x + 1) / 2 <= n`
 
-While a closed-form quadratic formula exists—`(int)((Math.Sqrt(1 + 8L * n) - 1) / 2)`—binary search solves it directly via upper-bound minus 1 over `[1, n]`. Note the `long` cast inside `IsValid` to prevent 32-bit multiplication overflow when `mid` is large:
+While a closed-form quadratic formula exists—`(int)((Math.Sqrt(1 + 8L * n) - 1) / 2)`—binary search solves it directly using the **last-qualifying-value** template over `[1, n]`. Whenever a row count fits, save it in `ans` and search right for a larger one. Initialize `ans = 0`, which also handles `n = 0`. Note the `long` arithmetic inside `IsValid` to prevent 32-bit multiplication overflow when `mid` is large:
 
 ```csharp
 public static int ArrangeCoins(int n)
 {
     bool IsValid(int row) => (long)row * (row + 1L) / 2 <= n;
 
-    int l = 1, r = n;
-    while (l <= r)
+    int left = 1;
+    int right = n;
+    int ans = 0;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
+        int mid = left + (right - left) / 2;
         if (IsValid(mid))
-            l = mid + 1;
+        {
+            ans = mid;
+            left = mid + 1;
+        }
         else
-            r = mid - 1;
+        {
+            right = mid - 1;
+        }
     }
-    return l - 1;
+    return ans;
 }
 
 ```
 
 ### 2.4 Boundary Conventions, 2D Mapping, and Practice Roadmap
 
-Two pointer conventions dominate binary search implementations, illustrated by **Search Insert Position (LeetCode 35)**—returning the target's index or its insertion slot (e.g., on `[1, 3, 5, 6]`: `5 -> 2`, `2 -> 1`, `7 -> 4`, `0 -> 0`):
+**Search Insert Position (LeetCode 35)** returns the target's index or its insertion slot (e.g., on `[1, 3, 5, 6]`: `5 -> 2`, `2 -> 1`, `7 -> 4`, `0 -> 0`). It uses the same closed interval and explicit `ans` as the other boundary searches, while preserving the exact-match early return. The problem assumes distinct sorted values:
 
 ```csharp
-// Exclusive right pointer: [l, r)
-public static int SearchInsertExclusive(int[] nums, int target)
-{
-    int l = 0, r = nums.Length;
-    while (l < r)
-    {
-        int mid = l + (r - l) / 2;
-        if (nums[mid] < target)
-            l = mid + 1;
-        else if (nums[mid] > target)
-            r = mid;       // exclusive bound: keep mid as upper fence
-        else
-            return mid;
-    }
-    return l;
-}
-
-// Inclusive right pointer: [l, r]
 public static int SearchInsertInclusive(int[] nums, int target)
 {
-    int l = 0, r = nums.Length - 1;
-    while (l <= r)
+    int left = 0;
+    int right = nums.Length - 1;
+    int ans = nums.Length;
+
+    while (left <= right)
     {
-        int mid = l + (r - l) / 2;
-        if (target > nums[mid])
-            l = mid + 1;
-        else if (target < nums[mid])
-            r = mid - 1;   // inclusive bound: exclude mid
-        else
+        int mid = left + (right - left) / 2;
+        if (nums[mid] == target)
             return mid;
+        else if (nums[mid] > target)
+        {
+            ans = mid;
+            right = mid - 1;
+        }
+        else
+        {
+            left = mid + 1;
+        }
     }
-    return l;
+    return ans;
 }
 
 ```
 
-Both versions achieve `O(log n)` time and `O(1)` space without recursion. Pick one convention and keep `r`'s initialization, loop condition, and shrink update strictly aligned.
+This achieves `O(log n)` time and `O(1)` space without recursion. With the problem's distinct values, `LowerBound(nums, target)` also returns the same insertion index, so production code can reuse that helper.
+
+You may encounter the alternative half-open convention `[left, right)`, with `right = nums.Length`, `while (left < right)`, and `right = mid`. It is valid, but the implementations here deliberately stick to the closed-interval template. **Do not mix the initialization, loop condition, or updates from the two conventions.**
 
 In **Search a 2D Matrix (LeetCode 74)**, an `m x n` matrix where each row is sorted and every row begins strictly larger than the previous row's end behaves as a single 1D sorted array of length `m * n`. Mapping a 1D midpoint to `(mid / cols, mid % cols)` yields `O(log(m * n)) = O(log m + log n)` search with zero extra allocations. This example assumes non-null rows of equal length and a total element count that fits in `int`, as in the problem's constraints:
 
@@ -305,19 +369,20 @@ public static bool SearchMatrix(int[][] matrix, int target)
 
     int rows = matrix.Length;
     int cols = matrix[0].Length;
-    int low = 0, high = rows * cols - 1;
+    int left = 0;
+    int right = rows * cols - 1;
 
-    while (low <= high)
+    while (left <= right)
     {
-        int mid = low + (high - low) / 2;
+        int mid = left + (right - left) / 2;
         int num = matrix[mid / cols][mid % cols];
 
         if (num == target)
             return true;
         else if (num < target)
-            low = mid + 1;
+            left = mid + 1;
         else
-            high = mid - 1;
+            right = mid - 1;
     }
     return false;
 }
