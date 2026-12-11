@@ -1,4 +1,75 @@
+:root {
+  --sidebar-breakpoint: #{map-get($media-queries, md)};
+}
+
+.sidebar-toggle {
+  display: none;
+}
+
+@include mq(md) {
+  .sidebar-toggle {
+    position: fixed;
+    top: $header-height + $sp-3;
+    left: $nav-width-md - $sp-4;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: $sp-6;
+    height: $sp-8;
+    padding: 0;
+    color: $link-color;
+    cursor: pointer;
+    background: $white;
+    border: $border $border-color;
+    border-radius: $border-radius;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+
+    &:hover {
+      background: $feedback-color;
+    }
+
+    svg {
+      width: $sp-5;
+      height: $sp-5;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 2;
+    }
+  }
+
+  .sidebar-collapsed {
+    .side-bar {
+      display: none;
+    }
+
+    .side-bar + .main {
+      max-width: none;
+      margin-left: 0;
+    }
+
+    .main-content-wrap,
+    .main-header {
+      padding-left: $sp-9;
+    }
+
+    .sidebar-toggle {
+      left: $sp-2;
+
+      svg {
+        transform: rotate(180deg);
+      }
+    }
+  }
+}
+
 @include mq(lg) {
+  .sidebar-toggle {
+    left: $nav-width - $sp-4;
+  }
+
   .side-bar {
     width: $nav-width;
   }
@@ -9,6 +80,12 @@
 
   .main {
     max-width: none;
+  }
+}
+
+@media print {
+  .sidebar-toggle {
+    display: none;
   }
 }
 
