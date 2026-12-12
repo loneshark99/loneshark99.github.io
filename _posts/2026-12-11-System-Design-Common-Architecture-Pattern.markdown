@@ -2,7 +2,7 @@
 layout: post
 title: "System Design: The Common Architecture Pattern"
 description: "A visual blueprint of the standard scalable backend architecture—from edge and stateless services to synchronous storage, asynchronous queues, and end-to-end observability."
-date: 2026-12-11 16:30:00 -0800
+date: 2026-12-11 16:00:00 -0800
 categories: [system-design, architecture]
 tags: [system-design, architecture, scalability, caching, queues, observability, interview-prep]
 ---
