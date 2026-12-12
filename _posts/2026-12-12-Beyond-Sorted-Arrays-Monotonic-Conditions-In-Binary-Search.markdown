@@ -125,6 +125,8 @@ Before reaching for binary search, write down three things:
 
 Sorted arrays are just one way to get a monotonic condition. The condition itself is what gives binary search its power.
 
+That's the deeper rule: binary search works when you have an invariant that guarantees an answer in the kept half. One monotonic flip is the simplest invariant. Structured flips work when they give you a different invariant.
+
 ---
 
 *Related reading: [Halving the Problem Space: Decrease and Conquer, Binary Search, BSTs, and Segment Trees in C#]({{ '/csharp/algorithms/2026/12/11/Halving-The-Problem-Space-Binary-Search-BSTs-And-Segment-Trees-In-CSharp.html' | relative_url }}) for `LowerBound`, `UpperBound`, and monotonic slope templates.*
