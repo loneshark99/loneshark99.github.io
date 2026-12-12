@@ -72,26 +72,45 @@ public static int StandardBinarySearch(int[] nums, int target)
 
 In C#, where `int` is a 32-bit signed integer (`int.MaxValue` = 2,147,483,647), computing `left + (right - left) / 2` is not merely stylistic: for nonnegative array indices, it avoids the overflow that `(left + right) / 2` can cause. In an unchecked context, overflowing addition wraps around; in a checked context, it throws `OverflowException`.
 
-### 2.2 Lower Bound, Upper Bound, and C#'s Built-In `BinarySearch`
+### 2.2 Lower Bound and Upper Bound
 
-Exact-target binary search breaks down as soon as you deal with **duplicates** or **insertion points**. Consider `nums = [1, 3, 4, 4, 4, 4, 6, 7, 8]`:
+Exact-target binary search breaks down as soon as you need **duplicates**, **ranges**, or **insertion points**. Consider `nums = [1, 3, 4, 4, 4, 4, 6, 7, 8]`:
 
-* Searching for `t = 4` with the standard binary search above lands on a middle occurrence (index `4`), which cannot directly give you the predecessor value (`3`) or successor value (`6`) because the predecessor sits before the first `4` and the successor sits after the last `4`.
-* Searching for a missing value like `t = 5` returns `-1`, telling you nothing about where `5` belongs to maintain sorted order.
+* Standard binary search for `t = 4` lands on an arbitrary middle occurrence (index `4`), not the first or last `4`.
+* Standard binary search for a missing value like `t = 5` returns `-1`, throwing away where `5` belongs.
 
-Both cases are solved cleanly by **lower bound** and **upper bound** searches—the lowest and highest indices where a value can be inserted without violating sorted order:
+**Lower Bound** and **Upper Bound** solve every sorted-array boundary problem cleanly by partitioning the array into three contiguous regions for any target `t`:
 
-* **Lower Bound (`l`):** The first index where `v >= t`. All elements in `[0, l - 1]` are strictly less than `t`, and all elements in `[l, n)` are `>= t`. For `t = 4`, the lower bound is index `2`.
-* **Upper Bound (`u`):** The first index where `v > t`. All elements in `[0, u - 1]` are `<= t`, and all elements in `[u, n)` are strictly greater than `t`. For `t = 4`, the upper bound is index `6`. For a missing value like `t = 5`, both bounds collapse to the same insertion index (`6`).
+```text
+Index:    0   1   2   3   4   5   6   7   8   (n = 9)
+Value:  [ 1,  3,  4,  4,  4,  4,  6,  7,  8 ]
+         |<----->|<------------->|<-------->|
+            < 4        == 4          > 4
+                  ^               ^
+          LowerBound(4) = 2   UpperBound(4) = 6
+```
 
-Both bounds use the **first-qualifying-value** template. `LowerBound` qualifies when `nums[mid] >= target`; `UpperBound` qualifies when `nums[mid] > target`. In either method, save `ans = mid` and keep searching left for an earlier candidate. Initialize `ans = nums.Length`, the insertion index when no element qualifies.
+* **`LowerBound(nums, t)`** — first index `i` where `nums[i] >= t` (returns `n` if all elements are `< t`).
+* **`UpperBound(nums, t)`** — first index `i` where `nums[i] > t` (returns `n` if all elements are `<= t`).
+
+| Property | `LowerBound(nums, t)` | `UpperBound(nums, t)` |
+| --- | --- | --- |
+| **Predicate** | `nums[mid] >= target` | `nums[mid] > target` |
+| **Finds** | First index `>= t` | First index `> t` |
+| **If `t` is present** | First occurrence of `t` | One past the last occurrence of `t` |
+| **If `t` is missing** | Sorted insertion index | Same sorted insertion index (`l == u`) |
+| **All elements `< t`** | Returns `nums.Count` | Returns `nums.Count` |
+| **All elements `> t`** | Returns `0` | Returns `0` |
+
+Notice the **only** difference in code between the two is a single character: `>=` vs. `>`. Using `IReadOnlyList<int>` lets the exact same helpers work on both `int[]` and `List<int>`:
 
 ```csharp
-public static int LowerBound(int[] nums, int target)
+// First index where nums[i] >= target (or nums.Count if none)
+public static int LowerBound(IReadOnlyList<int> nums, int target)
 {
     int left = 0;
-    int right = nums.Length - 1;
-    int ans = nums.Length;
+    int right = nums.Count - 1;
+    int ans = nums.Count;
 
     while (left <= right)
     {
@@ -109,11 +128,12 @@ public static int LowerBound(int[] nums, int target)
     return ans;
 }
 
-public static int UpperBound(int[] nums, int target)
+// First index where nums[i] > target (or nums.Count if none)
+public static int UpperBound(IReadOnlyList<int> nums, int target)
 {
     int left = 0;
-    int right = nums.Length - 1;
-    int ans = nums.Length;
+    int right = nums.Count - 1;
+    int ans = nums.Count;
 
     while (left <= right)
     {
@@ -130,78 +150,191 @@ public static int UpperBound(int[] nums, int target)
     }
     return ans;
 }
-
 ```
 
-Tracing `LowerBound` on `[1, 3, 4, 4, 4, 4, 6, 7, 8]` illustrates how `ans` keeps the earliest candidate found so far. Here `L` and `R` abbreviate `left` and `right`, and `ans` starts at `9`:
+#### Step-by-Step Trace on `[1, 3, 4, 4, 4, 4, 6, 7, 8]` (`ans` starts at `9`)
 
-| Target | Step 0 | Step 1 | Step 2 | Exit Condition & Result |
+| Call | Step 0 | Step 1 | Step 2 | Exit & Result |
 | --- | --- | --- | --- | --- |
-| **`t = 4`** | `L=0, R=8, mid=4`: qualifies, `ans=4, R=3` | `L=0, R=3, mid=1`: fails, `L=2` | `L=2, R=3, mid=2`: qualifies, `ans=2, R=1` | `L=2 > R=1` returns **`ans=2`** |
-| **`t = 5`** | `L=0, R=8, mid=4`: fails, `L=5` | `L=5, R=8, mid=6`: qualifies, `ans=6, R=5` | `L=5, R=5, mid=5`: fails, `L=6` | `L=6 > R=5` returns **`ans=6`** |
+| **`LowerBound(4)`** | `L=0, R=8, mid=4` (`4 >= 4`): `ans=4, R=3` | `L=0, R=3, mid=1` (`3 < 4`): `L=2` | `L=2, R=3, mid=2` (`4 >= 4`): `ans=2, R=1` | `L=2 > R=1` → **`2`** |
+| **`UpperBound(4)`** | `L=0, R=8, mid=4` (`4 <= 4`): `L=5` | `L=5, R=8, mid=6` (`6 > 4`): `ans=6, R=5` | `L=5, R=5, mid=5` (`4 <= 4`): `L=6` | `L=6 > R=5` → **`6`** |
+| **`LowerBound(5)`** | `L=0, R=8, mid=4` (`4 < 5`): `L=5` | `L=5, R=8, mid=6` (`6 >= 5`): `ans=6, R=5` | `L=5, R=5, mid=5` (`4 < 5`): `L=6` | `L=6 > R=5` → **`6`** |
 
-Two useful boundary identities fall straight out of these methods: `LowerBound(nums, t) - 1` returns the **last index where `value < target`**, while `UpperBound(nums, t) - 1` returns the **last index where `value <= target`**. Either result can be `-1` when no such element exists.
+#### Every Boundary Query in One Line
 
-For an **exact first occurrence**, compute `int ans = LowerBound(nums, target)` and return `ans < nums.Length && nums[ans] == target ? ans : -1`. For an **exact last occurrence**, compute `int ans = UpperBound(nums, target) - 1` and return `ans >= 0 && nums[ans] == target ? ans : -1`. Bounds locate insertion positions; the equality check distinguishes an occurrence from an absent target.
+Once you have `LowerBound` and `UpperBound`, you never need to invent custom binary search loops for duplicates, predecessors, successors, or counts:
 
-**How this maps to .NET's BCL:** Unlike libraries that ship dedicated lower/upper bound helpers, `Array.BinarySearch(nums, target)` and `List<T>.BinarySearch(target)` only perform standard binary search:
-
-* When `target` is **missing**, they return a negative number whose bitwise complement (`~idx`) is the exact sorted insertion index (equivalent to both `LowerBound` and `UpperBound` for absent keys).
-* When `target` is **present with duplicates**, .NET makes no guarantee about *which* duplicate index is returned. Whenever you need guaranteed leftmost/rightmost boundaries or insertion order around duplicates, write `LowerBound` and `UpperBound` explicitly:
+| What you want | Expression | Out-of-bounds / missing value |
+| --- | --- | --- |
+| First `>= t` (ceiling index) | `LowerBound(nums, t)` | `n` if all `< t` |
+| First `> t` (strict successor index) | `UpperBound(nums, t)` | `n` if all `<= t` |
+| Last `< t` (strict predecessor index) | `LowerBound(nums, t) - 1` | `-1` if all `>= t` |
+| Last `<= t` (floor index) | `UpperBound(nums, t) - 1` | `-1` if all `> t` |
+| First exact match `== t` | `int i = LowerBound(nums, t);` then check `i < n && nums[i] == t` | `-1` if absent |
+| Last exact match `== t` | `int i = UpperBound(nums, t) - 1;` then check `i >= 0 && nums[i] == t` | `-1` if absent |
+| Frequency of `t` | `UpperBound(nums, t) - LowerBound(nums, t)` | `0` if absent |
+| Count of values in `[lo, hi]` | `UpperBound(nums, hi) - LowerBound(nums, lo)` | `0` if none |
 
 ```csharp
-// Insertion helper for a List<int> using explicit bounds
-public static void InsortLeft(List<int> list, int value)
+public static int FirstOccurrence(int[] nums, int target)
 {
-    int left = 0;
-    int right = list.Count - 1;
-    int ans = list.Count;
-
-    while (left <= right)
-    {
-        int mid = left + (right - left) / 2;
-        if (list[mid] >= value)
-        {
-            ans = mid;
-            right = mid - 1;
-        }
-        else
-        {
-            left = mid + 1;
-        }
-    }
-    list.Insert(ans, value);
+    int i = LowerBound(nums, target);
+    return i < nums.Length && nums[i] == target ? i : -1;
 }
 
-public static void InsortRight(List<int> list, int value)
+public static int LastOccurrence(int[] nums, int target)
 {
-    int left = 0;
-    int right = list.Count - 1;
-    int ans = list.Count;
-
-    while (left <= right)
-    {
-        int mid = left + (right - left) / 2;
-        if (list[mid] > value)
-        {
-            ans = mid;
-            right = mid - 1;
-        }
-        else
-        {
-            left = mid + 1;
-        }
-    }
-    list.Insert(ans, value);
+    int i = UpperBound(nums, target) - 1;
+    return i >= 0 && nums[i] == target ? i : -1;
 }
 
+public static int CountOccurrences(int[] nums, int target) =>
+    UpperBound(nums, target) - LowerBound(nums, target);
 ```
 
-Finding the insertion position takes `O(log n)` time, but `List<T>.Insert` still takes `O(n)` time in the worst case because it shifts elements.
+#### How This Maps to .NET's Built-In `BinarySearch`
 
-### 2.3 Beyond Sorted Arrays: Monotonic Boundaries, Rotations, and Functions
+`Array.BinarySearch(nums, target)` and `List<T>.BinarySearch(target)` only perform standard binary search:
 
-Binary search does not require an explicit sorted array—it only requires a **monotonic decision boundary** or partial ordering that lets you discard half the domain at every step.
+* When `target` is **missing**, they return a negative number whose bitwise complement (`~idx`) is the exact sorted insertion index (identical to both `LowerBound` and `UpperBound` for absent keys).
+* When `target` is **present with duplicates**, .NET makes **no guarantee** about *which* duplicate index is returned.
+
+Whenever you need deterministic leftmost or rightmost insertion around duplicates, reuse `LowerBound` and `UpperBound` directly:
+
+```csharp
+// Insert before existing duplicates (like Python's bisect.insort_left)
+public static void InsortLeft(List<int> list, int value) =>
+    list.Insert(LowerBound(list, value), value);
+
+// Insert after existing duplicates (like Python's bisect.insort_right)
+public static void InsortRight(List<int> list, int value) =>
+    list.Insert(UpperBound(list, value), value);
+```
+
+Finding the insertion index takes `O(log n)` time, though `List<T>.Insert` still takes `O(n)` worst-case time because it shifts trailing elements.
+
+### 2.3 Monotonic Sequences, Predicates, and Slopes (Which Half to Discard)
+
+Binary search does not require an explicit ascending array—it only requires a **monotonic** sequence or boolean predicate that transitions **once**. You do not need to memorize new code: just flip which half you discard based on the slope (**increasing** vs. **decreasing**) and whether you want the **first** or **last** qualifying index.
+
+#### The Two Monotonic Shapes at a Glance
+
+```text
+Shape A — Find FIRST true (minimize):      [ F, F, F, T, T, T ]
+                                                      ^ ans -> save & go LEFT (right = mid - 1)
+
+Shape B — Find LAST true (maximize):       [ T, T, T, F, F, F ]
+                                                   ^ ans -> save & go RIGHT (left = mid + 1)
+```
+
+| Pattern | Boolean / Value Shape | Goal | When `mid` qualifies | When `mid` fails |
+| --- | --- | --- | --- | --- |
+| **Increasing array (`>= target`)** | `[ F, F, ..., T, T ]` | First `>= target` | `ans = mid; right = mid - 1;` | `left = mid + 1;` |
+| **Decreasing array (`<= target`)** | `[ F, F, ..., T, T ]` | First `<= target` | `ans = mid; right = mid - 1;` | `left = mid + 1;` |
+| **Decreasing array (`>= target`)** | `[ T, T, ..., F, F ]` | Last `>= target` | `ans = mid; left = mid + 1;` | `right = mid - 1;` |
+| **Increasing feasibility `ok(x)`** | `[ F, F, ..., T, T ]` | Smallest valid `x` | `ans = mid; right = mid - 1;` | `left = mid + 1;` |
+| **Decreasing feasibility `ok(x)`** | `[ T, T, ..., F, F ]` | Largest valid `x` | `ans = mid; left = mid + 1;` | `right = mid - 1;` |
+| **Mountain / Bitonic peak** | `Rising -> Peak -> Falling` | Peak index | If `arr[mid] < arr[mid + 1]`: `left = mid + 1;` | Else: `right = mid;` (`while (left < right)`) |
+
+#### 1. Searching a Monotonic Array (Increasing vs. Decreasing)
+
+* **Monotonically Increasing (`nums[0] <= nums[1] <= ...`):** Larger indices hold larger values.
+  * If `nums[mid] < target`: `target` must sit to the **right** → `left = mid + 1`.
+  * If `nums[mid] >= target`: `mid` qualifies as a candidate lower bound → save `ans = mid` and search **left** (`right = mid - 1`).
+* **Monotonically Decreasing (`nums[0] >= nums[1] >= ...`):** Larger indices hold **smaller** values—so the movement direction reverses!
+  * To find the **last** index where `nums[i] >= target` (`T, T, ..., F, F`): if `nums[mid] >= target`, save `ans = mid` and search **right** (`left = mid + 1`); if `nums[mid] < target`, everything right of `mid` is even smaller, so discard the right half (`right = mid - 1`).
+  * To find the **first** index where `nums[i] <= target` (`F, F, ..., T, T`): if `nums[mid] <= target`, save `ans = mid` and search **left** (`right = mid - 1`); else move **right** (`left = mid + 1`) to reach smaller values:
+
+```csharp
+// Finds first index i where nums[i] <= target in a non-increasing (decreasing) array
+public static int FirstAtMostDecreasing(int[] nums, int target)
+{
+    int left = 0, right = nums.Length - 1;
+    int ans = nums.Length;
+
+    while (left <= right)
+    {
+        int mid = left + (right - left) / 2;
+        if (nums[mid] <= target)
+        {
+            ans = mid;          // Earlier index may still be <= target
+            right = mid - 1;
+        }
+        else
+        {
+            left = mid + 1;     // Need smaller values -> move right
+        }
+    }
+    return ans;
+}
+```
+
+#### 2. Monotonic Predicates (`false -> true` vs. `true -> false`)
+
+In **binary search on the answer**, "monotonic" means your feasibility check `ok(x)` never zig-zags—it flips **once** across `[lo, hi]`:
+
+* **Increasing feasibility (`F, F, ..., T, T`):** Larger `x` makes `ok(x)` easier to satisfy (e.g., minimum shipping capacity `cap` where `CanShip(cap)` turns `true` at some threshold and stays `true`). Save `ans = mid` when `ok(mid)` is `true` and search **left** (`right = mid - 1`) to find the **smallest** `true`.
+* **Decreasing feasibility (`T, T, ..., F, F`):** Smaller `x` makes `ok(x)` easier to satisfy (e.g., maximum wood-cut height `h` or max distance where `CanCut(h)` is `true` for low values and turns `false` once `h` is too large). Save `ans = mid` when `ok(mid)` is `true` and search **right** (`left = mid + 1`) to find the **largest** `true`:
+
+```csharp
+// Monotonic true -> false predicate: finds largest x in [lo, hi] where ok(x) is true
+public static int LastTrueDecreasing(int lo, int hi, Func<int, bool> ok)
+{
+    int left = lo, right = hi;
+    int ans = -1;
+
+    while (left <= right)
+    {
+        int mid = left + (right - left) / 2;
+        if (ok(mid))
+        {
+            ans = mid;          // mid works; try larger x to the right
+            left = mid + 1;
+        }
+        else
+        {
+            right = mid - 1;    // mid failed; must go smaller to the left
+        }
+    }
+    return ans;
+}
+```
+
+#### 3. Mountain / Bitonic Arrays (`Increasing -> Peak -> Decreasing`)
+
+A unimodal (mountain) array strictly rises (`arr[i] < arr[i + 1]`) up to a peak, then strictly falls (`arr[i] > arr[i + 1]`). Comparing `arr[mid]` with its neighbor `arr[mid + 1]` tells you which slope you are on:
+
+* **`arr[mid] < arr[mid + 1]`:** You are on the **rising** slope, so the peak lies strictly to the **right** (`left = mid + 1`).
+* **`arr[mid] > arr[mid + 1]`:** You are on the **falling** slope (or at the peak itself), so the peak is at `mid` or to the **left** (`right = mid`).
+
+Notice this uses `while (left < right)` so `mid + 1` is always in bounds and the loop converges directly onto the peak at `left == right`:
+
+```csharp
+public static int PeakIndexInMountain(int[] arr)
+{
+    int left = 0, right = arr.Length - 1;
+
+    while (left < right)
+    {
+        int mid = left + (right - left) / 2;
+        if (arr[mid] < arr[mid + 1])
+        {
+            left = mid + 1;     // Rising slope -> peak is strictly right
+        }
+        else
+        {
+            right = mid;        // Falling slope -> peak is at mid or left
+        }
+    }
+    return left;
+}
+```
+
+> **Sanity Check Before You Run:** Whenever you write the `else` branch, ask: *"If `mid` is not the answer (or if I move in that direction), am I guaranteed never to step over the true boundary?"* That single check catches slope reversals before you even run the code.
+
+---
+
+### 2.4 Classic Applications: First Bad Version, Rotated Arrays, and Monotonic Functions
 
 #### First Bad Version (LeetCode 278)
 
