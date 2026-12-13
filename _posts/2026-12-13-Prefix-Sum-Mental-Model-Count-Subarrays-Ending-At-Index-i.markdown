@@ -127,4 +127,10 @@ Once you stop trying to find *both* endpoints at once and instead ask **"how man
 
 ---
 
+## Visual Cheat Sheet: One Pattern, Many Ways to Solve
+
+![Prefix Sum Pattern Cheat Sheet: Range Sum Query, Pivot Index, Subarray Sum Equals K, and Contiguous Array]({{ '/assets/images/prefix-sum-pattern.png' | relative_url }})
+
+---
+
 *Related reading: [Prefix State + Hash Map in C#: One Template for 5 Classic Subarray Problems]({{ '/csharp/algorithms/2026/12/11/Prefix-State-And-Hash-Map-In-CSharp.html' | relative_url }}) for full C# implementations of all 5 variations.*
