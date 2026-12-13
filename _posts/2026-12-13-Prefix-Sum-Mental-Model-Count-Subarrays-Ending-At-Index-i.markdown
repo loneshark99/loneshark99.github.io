@@ -123,6 +123,8 @@ Only **three details** change from problem to problem: what the odometer tracks,
 | **Longest subarray with equal 0s & 1s** | `balance` (`+1` / `-1`) | `balance` (exact match) | `balance → first index` | `{ 0: -1 }` |
 | **Count subarrays with XOR `= k`** | `xor` | `xor ^ k` | `xor → frequency` | `{ 0: 1 }` |
 
+> **In short:** **count** problems store **frequency** (to add up *how many*), while **longest** problems store **first index** (to subtract *how far*).
+
 Once you stop trying to find *both* endpoints at once and instead ask **"how many valid subarrays end at `i`?"**, the entire prefix-sum + hash-map family collapses into one pattern.
 
 ---
