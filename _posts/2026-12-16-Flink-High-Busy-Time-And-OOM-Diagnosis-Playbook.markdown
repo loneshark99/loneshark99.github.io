@@ -216,6 +216,40 @@ After restart from checkpoint/savepoint, confirm: the previously-dying subtask's
 
 ---
 
+## Part 3 — Backlog, backpressure, state growth, and why OOM is a symptom
+
+This is the chain that connects Parts 1 and 2, and it is worth stating carefully because the words get mixed up:
+
+- **Backpressure is a signal / condition**: a downstream operator cannot drain input as fast as upstream produces it, so credits dry up and upstream threads block trying to emit. The upstream operator shows Backpressured time.
+- **Backlog is the pile**: records waiting to be processed. Depending on where they wait, that pile lives in network buffers, in the source (for example, Kafka consumer lag), or further upstream — not automatically in RocksDB.
+
+### Does a backlog automatically grow RocksDB state?
+
+**No.** This is the subtle point. A backpressured operator is *not receiving* records at full rate — that is the whole point of backpressure — so its state does not grow just because a backlog exists upstream.
+
+State grows only when the operator's logic **stores something per record, per key, or per window** as records are actually processed: an aggregation accumulating per key, a join retaining both sides, a window holding elements until it fires, a `MapState` with no TTL and an ever-growing key space. So:
+
+- Backlog upstream + stateful operator that retains per key → as records eventually flow through, state grows; if retention is unbounded, memory pressure follows.
+- Backlog upstream + stateless operator (map/filter) → no state growth at all; the backlog is just lag.
+- State growing with **no** backlog → look for missing TTL/cleanup or key-space growth, not backpressure.
+
+So the correct chain is: *slow operator → backpressure signal → backlog pile upstream → (only if the logic retains) state growth → memory pressure → possibly OOM.* Each arrow needs its own evidence; do not assume the whole chain from one red metric.
+
+### OOM is the alarm, not the cause
+
+An OOM — Java heap, direct buffers, managed/native memory, or a container OOMKill — is the **symptom** that a memory pool was exhausted. The **cause** is whatever made that pool grow or made it too small: unbounded state, a hot key concentrating state on one subtask, a leak, allocation churn, allocator retention, or a container limit smaller than heap + managed + network + overhead.
+
+The **stack trace** is necessary but not sufficient. It tells you:
+
+- **Which pool** ran out (heap vs direct buffer vs metaspace vs native/container), and
+- **Where** the allocation that failed was attempted.
+
+It does **not** tell you why the pool filled up. The allocation that throws is often innocent — it just happened to be the one that arrived after the pool was already full. To find the cause you still need the trend evidence from Part 2: state size per subtask over time, RSS vs container limit, GC behavior, key distribution, and what changed before the first death.
+
+> Treat the OOM stack trace as the starting point of the investigation, not the conclusion. "It OOM'd in operator X" is a location, not a root cause.
+
+---
+
 ## Quick-reference cheat sheets
 
 ### High busy time — 60-second version
