@@ -28,10 +28,11 @@ The "rocket science" isn't in the concept—it lives in the **production edge ca
 - **Write stalls & compaction lag:** When writes arrive faster than background compaction can drain `L0`, RocksDB deliberately throttles or halts client writes to save itself.
 - **Snapshot & `RocksIterator` lifetimes:** Holding an old snapshot or forgetting to `.close()` an iterator freezes the compaction horizon—preventing tombstones and overwritten keys from being reclaimed and silently bloating both disk and RAM.
 
-This guide walks through **three complete layers** of that mental model:
+This guide walks through **four complete layers** of that mental model:
 1. **The Five Core Building Blocks** — dissected down to SST block layouts, Bloom bitsets, and 56-bit MVCC sequence numbers.
 2. **The Four Production Edge Cases** — RUM amplification trade-offs, native C++ memory & allocators, write stalls, and iterator/snapshot horizon leaks.
-3. **The Essential RocksDB + Apache Flink Tuning Guide** — the ~15 configuration knobs across five buckets that control 90% of real-world memory, latency, throughput, and disk usage.
+3. **Flink Execution Model, State Placement & the ~15 Essential Knobs** — how `TaskManager → Task Slot → Subtask` slot sharing and `Operator State` (`JVM Heap`) vs. `Keyed State` (`RocksDB`) shape memory isolation, plus the five configuration buckets that control 90% of performance.
+4. **Pinpointing the Exact Bottleneck Operator in Production** — reading Flink's Checkpoint History UI (`Checkpointed` vs. `Full Checkpoint Data Size` and duration) alongside a symptom-to-fix runbook.
 
 ---
 
@@ -561,21 +562,81 @@ And if you intentionally iterate over a long-running background scan in RocksDB 
 
 ---
 
-## Part 4: The ~15 Knobs That Control 90% of RocksDB & Apache Flink Performance
+## Part 4: How Apache Flink Hosts RocksDB — Slots, State Types, and the ~15 Essential Knobs
 
-RocksDB exposes **200+ configuration options** in `DBOptions`, `ColumnFamilyOptions`, and `BlockBasedTableConfig`, which makes tuning look overwhelming at first glance. In practice, **roughly a dozen to fifteen knobs control 90% of RocksDB's off-heap memory footprint, point-read latency, write throughput, and SSD footprint.**
+Before turning configuration knobs in an **Apache Flink + RocksDB** deployment, two foundational Flink rules determine **who shares memory with whom** and **which state actually touches RocksDB in the first place**. Getting either one wrong leads to baffling OOMs even when your RocksDB settings look textbook-perfect.
 
-When running **Apache Flink's RocksDB State Backend**, there is an extra translation step: Flink wraps RocksDB inside **Flink Managed Memory** (`state.backend.rocksdb.memory.managed: true`) so all operators and Column Families inside a TaskManager slot share **one unified native C++ memory ceiling** (`WriteBufferManager` charged directly against a single shared `LRUCache`), rather than multiplying `write_buffer_size × num_states × num_subtasks` into an instant OOM.
+---
 
-![Apache Flink + RocksDB Memory & Architecture Mapping]({{ '/assets/images/flink-rocksdb-memory-architecture-mapping.png' | relative_url }})
+### Critical Rule #1: The 3-Layer Hierarchy (`TaskManager → Task Slot → Subtask`)
 
-### Crucial Flink Prerequisite: Operator State vs. Keyed State (Not All State Lives in RocksDB!)
+Yes—**subtasks run inside Task Slots**. The part that trips up almost every engineer is assuming one Task Slot runs only *one* subtask. **By default (Flink Slot Sharing), a single Task Slot holds one parallel subtask from *every* operator in your pipeline at the same time!**
 
-Before tuning a single RocksDB knob in Apache Flink, keep one architectural boundary front and center—**configuring `state.backend.type: rocksdb` does NOT move all Flink state into RocksDB**:
+<div class="architecture-diagram" role="region" aria-label="Apache Flink 3-layer execution and memory hierarchy showing a TaskManager JVM hosting Task Slots, where each Task Slot isolates RocksDB Managed Memory but simultaneously runs one subtask from every pipeline operator" tabindex="0" markdown="1">
 
-- **Operator State is *never* stored in RocksDB:** Even with `EmbeddedRocksDBStateBackend` enabled, Operator State (`DefaultOperatorStateBackend`) **always lives on the JVM Heap (`-Xmx`) as deserialized Java objects**. If you stuff a `500 MB` feature dictionary or thousands of dynamic rules into `BroadcastState`, every subtask slot holds a Java heap reference—triggering `java.lang.OutOfMemoryError: Java heap space` and GC pauses no matter how much RocksDB Managed Memory you allocate!
-- **Keyed State (created after `.keyBy(...)`) is what lives in RocksDB:** Every `ValueState`, `MapState`, `ListState`, `ReducingState`, or `AggregatingState` descriptor creates its own **RocksDB Column Family** inside that subtask's embedded RocksDB instance, storing serialized `[KeyGroupPrefix + KeyBytes] -> ValueBytes` across off-heap `MemTables`, `Block Cache`, and local `.sst` files.
-- **Timers (`ctx.timerService()`):** Controlled separately via `state.backend.rocksdb.timer-service.factory` (`ROCKSDB` by default so millions of event-time/processing-time timers don't blow up the JVM heap, or `HEAP` if timer count is small and you want faster heap priority-queue firing).
+```mermaid
+flowchart TB
+    subgraph TM["Layer 1: TaskManager (1 JVM Worker Process / Kubernetes Pod)"]
+        direction TB
+        SharedJVM["Shared TaskManager JVM Heap (-Xmx)\nShared across ALL slots & ALL operator subtasks in this pod!\n(Holds Java objects + ALL Operator State / BroadcastState)"]
+
+        subgraph Slots["Layer 2: Task Slots (Fixed Resource Slices — Managed Memory Divided Evenly Per Slot)"]
+            direction LR
+            subgraph Slot0["Task Slot #0 (Owns 1/N of TaskManager Managed Memory)"]
+                direction TB
+                Pool0["Slot #0 Shared RocksDB Managed Pool\n(1 Shared LRUCache + WriteBufferManager)"]
+                S0_Src["Subtask: Source[0] -> Filter[0]\n(1 Thread | Operator State on JVM Heap)"]
+                S0_Dedup["Subtask: Deduplicator[0]\n(1 Thread | RocksDB Instance A)"]
+                S0_Win["Subtask: SlidingWindow[0]\n(1 Thread | RocksDB Instance B)"]
+                S0_Sink["Subtask: AsyncSink[0]\n(1 Thread | Operator State on JVM Heap)"]
+
+                S0_Dedup -->|"Shares"| Pool0
+                S0_Win -->|"Shares"| Pool0
+            end
+
+            subgraph Slot1["Task Slot #1 (Owns 1/N of TaskManager Managed Memory)"]
+                direction TB
+                Pool1["Slot #1 Shared RocksDB Managed Pool\n(1 Shared LRUCache + WriteBufferManager)"]
+                S1_Src["Subtask: Source[1] -> Filter[1]\n(1 Thread | JVM Heap)"]
+                S1_Dedup["Subtask: Deduplicator[1]\n(1 Thread | RocksDB Instance A)"]
+                S1_Win["Subtask: SlidingWindow[1]\n(1 Thread | RocksDB Instance B)"]
+                S1_Sink["Subtask: AsyncSink[1]\n(1 Thread | JVM Heap)"]
+
+                S1_Dedup -->|"Shares"| Pool1
+                S1_Win -->|"Shares"| Pool1
+            end
+        end
+    end
+
+    classDef jvm fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef pool fill:#f3e8ff,stroke:#9333ea,color:#581c87
+    classDef rocks fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef stateless fill:#dcfce7,stroke:#16a34a,color:#14532d
+
+    class SharedJVM jvm
+    class Pool0,Pool1 pool
+    class S0_Dedup,S0_Win,S1_Dedup,S1_Win rocks
+    class S0_Src,S0_Sink,S1_Src,S1_Sink stateless
+```
+
+</div>
+
+| Layer | What It Is | Memory Isolation Boundary | Threading Model |
+|---|---|---|---|
+| **1. TaskManager** | A single **JVM worker process** (Kubernetes pod / container) | Owns the **entire shared JVM Heap (`-Xmx`)** and the **total Managed Memory pool** (`taskmanager.memory.managed.size`) | Runs many threads across all of its Task Slots + Netty I/O + GC + RocksDB background pools |
+| **2. Task Slot** | A fixed **resource slice** inside a TaskManager (`numberOfTaskSlots`) | **Isolates Managed Memory (RocksDB) evenly per slot** (`Managed Memory / slots`), **but shares** the TaskManager's JVM Heap and CPU! | Hosts **multiple concurrent subtask threads** (by default, **one subtask from every operator** in the job!) |
+| **3. Subtask** | One parallel copy of an operator (or chained operators) | Uses its parent slot's **shared RocksDB Managed Memory pool** (for Keyed State) + the TaskManager's **shared JVM Heap** | Runs its record loop on **1 dedicated mailbox execution thread** |
+
+> **Why Slot Sharing Matters for RocksDB:** If your pipeline has **3 keyed stateful operators** (say, a Deduplicator, a Join, and a Sliding Window) collocated inside the same Task Slot, that single slot opens **3 separate RocksDB instances** that **compete for the exact same per-slot `LRUCache` and `WriteBufferManager` budget**!
+
+---
+
+### Critical Rule #2: Operator State (`JVM Heap`) vs. Keyed State (`RocksDB`)
+
+Equally critical—**configuring `state.backend.type: rocksdb` does NOT store all Flink state inside RocksDB**:
+
+> - **Operator State is *never* stored in RocksDB** — it **always lives on the JVM Heap (`-Xmx`)** as live Java objects, even when RocksDB is your configured state backend!
+> - **Keyed State** (state created *after* a `.keyBy(...)`, such as `ValueState` or `MapState`) is the **only** application state that lives inside **RocksDB** (off-heap RAM + local SSD).
 
 <div class="architecture-diagram" role="region" aria-label="Apache Flink state routing showing Non-Keyed Operator State and BroadcastState staying on the JVM Heap while Keyed State after keyBy routes to RocksDB off-heap RAM and local SSD" tabindex="0" markdown="1">
 
@@ -601,11 +662,19 @@ flowchart LR
 
 | Flink State Type | Where It Lives (with RocksDB Backend) | State Primitives | Typical Usage & Production Watchout |
 |---|---|---|---|
-| **Operator State** | **JVM Heap (`-Xmx`)** *(never RocksDB!)* | `ListState`, `UnionListState`, `BroadcastState` | Kafka partition offsets, sink committables, broadcast rules/configs. **Watchout:** Large `BroadcastState` causes `Java heap space` OOMs! |
-| **Keyed State** | **RocksDB** *(Off-Heap Managed RAM + Local SSD)* | `ValueState`, `MapState`, `ListState`, `ReducingState`, `AggregatingState` | Per-key aggregations, stream-stream joins, windows, deduplication (`1` RocksDB Column Family per state descriptor). |
+| **Operator State** | **JVM Heap (`-Xmx`)** *(never RocksDB!)* | `ListState`, `UnionListState`, `BroadcastState` | Source/sink connector metadata (e.g., Kafka partition offsets), broadcast rules/lookup maps. **Watchout:** A `500 MB` `BroadcastState` sits on the shared JVM Heap—causing `OutOfMemoryError: Java heap space` regardless of RocksDB tuning! |
+| **Keyed State** | **RocksDB** *(Off-Heap Managed RAM + Local SSD)* | `ValueState`, `MapState`, `ListState`, `ReducingState`, `AggregatingState` | Per-key aggregations, stream-stream joins, sliding windows, deduplication (`1` RocksDB Column Family per state descriptor). |
 | **Timer State** | **RocksDB** *(default)* or **JVM Heap** | `timerService().registerEventTimeTimer(...)` / `registerProcessingTimeTimer(...)` | Window triggers & state TTL cleanup callbacks (`state.backend.rocksdb.timer-service.factory`: `ROCKSDB` vs `HEAP`). |
 
-Every important RocksDB knob for Keyed State then breaks down cleanly into **five tuning buckets**:
+---
+
+### How RocksDB Native Components Map to Flink Managed Memory & Knobs
+
+With those two boundaries clear, here is how Flink wires RocksDB's native components into **Flink Managed Memory** (`state.backend.rocksdb.memory.managed: true`) so every keyed operator inside a Task Slot shares **one bounded C++ pool** (`WriteBufferManager` + `LRUCache`):
+
+![Apache Flink + RocksDB Memory & Architecture Mapping]({{ '/assets/images/flink-rocksdb-memory-architecture-mapping.png' | relative_url }})
+
+RocksDB exposes **200+ C++ options**, yet **roughly 15 knobs across five buckets** control 90% of its memory footprint, read latency, write throughput, and disk footprint:
 
 ---
 
@@ -788,17 +857,47 @@ public class ProductionRocksDBOptionsFactory implements ConfigurableRocksDBOptio
 
 ---
 
-## Part 5: Production Symptoms → Building Block Triage Cheat Sheet
+## Part 5: Production Debugging — Isolating the Exact Operator & Symptom Triage
 
-Once you hold the five building blocks and four edge cases in your head, almost every mysterious RocksDB metric maps cleanly to a concrete cause and action:
+### How to Pinpoint *Which* Operator Is Straining RocksDB in 10 Seconds
 
-| Production Symptom | Which Building Block Is Straining? | Exact RocksDB Property / Linux Signal to Check | Primary Fix |
+Because Slot Sharing packs **one subtask from every operator** into the same Task Slot (and the same TaskManager pod), container-level metrics (`VmRSS`, disk IOPS, CPU) only tell you *a pod is hurting*—not **which operator** inside the slot is responsible.
+
+The fastest way to isolate the exact operator is **Flink Web UI → `Checkpoints` → `History` → click `[-]` to expand a recent checkpoint**:
+
+![Flink Web UI Checkpoint History Operator Debugging View]({{ '/assets/images/flink-checkpoint-operator-debugging.png' | relative_url }})
+
+Look at how much signal jumps out of Checkpoint **`#1338`** in a single glance:
+
+1. **Slot & Subtask Topology (`Acknowledged: 256/256`):**
+   - Each of the `4` operators has **`64` parallel subtasks** (`4 × 64 = 256`), confirming `64` Task Slots where every slot hosts all `4` operators side-by-side.
+2. **Operator State vs. Keyed State in Action:**
+   - **Row 1 (`Kafka Source -> Filter -> Extractor`) & Row 4 (`ObjectStore Async Sink`):** Both show tiny state (`47.8 KB` and `35.2 KB`), finish in **`76ms`**, and have **`Checkpointed Data Size == Full Checkpoint Data Size`**—because connector offsets/metadata use **Operator State on the JVM Heap** (full snapshot, never RocksDB).
+   - **Row 2 (`SessionImpressionDeduplicator`):** Uses RocksDB Keyed `ValueState`, yet totals just **`1.18 MB`** across all 64 subtasks and finishes in **`76ms`**. Healthy and tiny—do not waste time tuning this operator!
+3. **The Smoking Gun (`Row 3: BatchAggregation -> BucketCountProcessor -> SlidingWindowUpdater`):**
+   - **Owns `99.98%` of all RocksDB state:** **`6.87 GB` `Full Checkpoint Data Size`** out of the job's `6.87 GB` total! Inside every shared Task Slot, *this* operator's `MapState` Column Family is consuming virtually the entire `LRUCache`, `WriteBufferManager`, and local SSD footprint.
+   - **High Incremental `.sst` Churn (`1.85 GB` `Checkpointed Data Size` vs. `6.87 GB` `Full`):** With incremental checkpoints enabled (`state.backend.incremental: true`), Flink only uploads **newly flushed or newly compacted `.sst` files** created since checkpoint `#1337`. Uploading **`1.85 GB` (`~27%` of the entire `6.87 GB` database)** in a single checkpoint interval proves heavy `MemTable` flushes and `L0 → Ln` compaction rewrites are happening inside `SlidingWindowUpdater`!
+   - **Controls `100%` of Checkpoint Tail Latency (`7s 120ms` vs. `76ms`):** Every other operator finished at `.941` (`76ms`), while the job waited **7+ seconds** purely for Row 3 to flush its active `MemTable` and upload `1.85 GB` of new `.sst` files to DFS.
+4. **The Next Click (`[+]` on Row 3) — Separating Key Skew From Uniform Load:**
+   - Clicking **`[+]`** on Row 3 expands the **`Min / Avg / Max` breakdown across all `64` subtasks** (`Sync Duration`, `Async Duration`, `Alignment Duration`, `Start Delay`, and per-subtask `Checkpointed Data Size`):
+     - **If `Max` is `900 MB` while `Avg` is `20 MB`:** You have **Key Skew** on a single hot subtask—tuning RocksDB alone won't save you; salt/re-partition the hot key!
+     - **If all 64 subtasks sit evenly around `~29 MB` incremental / `~107 MB` full:** Load is uniform—reduce RocksDB write amplification by pre-aggregating micro-batches in memory before hitting `MapState`, increasing `writebuffer.size` / `number-to-merge`, or bumping `state.backend.rocksdb.thread.num` so compaction keeps pace.
+
+---
+
+### Symptom → Building Block Triage Cheat Sheet
+
+Once you isolate the operator and hold the five building blocks in your head, every production symptom maps directly to a root cause and fix:
+
+| Production Symptom | Which Layer / Building Block Is Straining? | Exact RocksDB Property / Flink / Linux Signal to Check | Primary Fix |
 |---|---|---|---|
-| **Pod `OOMKilled` (`137`) while JVM `-Xmx` is < 50%** | **#1 MemTable**, **#4 Block Cache**, or **OS Allocator** | `/proc/1/status` (`VmRSS` vs `VmHWM`), `/proc/1/maps` (`jemalloc`), `rocksdb.cur-size-all-mem-tables`, `rocksdb.estimate-table-readers-mem` | Enable `jemalloc` + `dirty_decay_ms`, set `cache_index_and_filter_blocks=true`, cap shared RAM via `WriteBufferManager`, audit `.close()` on JNI objects |
-| **Sudden write throughput drop / Flink `1000 ms/s` Busy with low CPU** | **#1 Flush Queue** or **#5 Compaction Lag** (**Write Stall**) | `LOG` (`Stalling/Stopping writes`), `rocksdb.num-files-at-level0`, `rocksdb.estimate-pending-compaction-bytes` | Increase `max_background_jobs`, raise `write_buffer_size`, align `max_bytes_for_level_base` with total L0 bytes, verify NVMe IOPS |
-| **High SSD read IOPS on keys that don't exist** | **#3 BloomFilter** missing or prefix-mismatched | `rocksdb.bloom.filter.useful` vs `rocksdb.bloom.filter.full.positive` | Configure `BloomFilter(10.0)` for point `get()` and matching `prefix_extractor` for prefix `seek()` |
-| **Point-read p99 latency degrades gradually over hours** | **#2 `L0` Overlap** or **#4 Block Cache** thrashing | `rocksdb.num-files-at-level0`, `rocksdb.block.cache.hit` vs `miss` | Keep `L0` file count low (`< 8`), enlarge `LRUCache` / switch to `HyperClockCache`, check `estimate-table-readers-mem` eviction churn |
-| **Disk size balloons + `seek()` slows `20×` despite deleting keys** | **#5 Tombstones** blocked by **Snapshot / `RocksIterator` leak** | `rocksdb.num-snapshots`, `rocksdb.oldest-snapshot-time`, `lsof +L1` (deleted-but-open `.sst` files) | Audit `try-with-resources` on `RocksIterator` & `db.releaseSnapshot()`, enable `NewCompactOnDeletionCollectorFactory` / periodic compaction |
+| **`java.lang.OutOfMemoryError: Java heap space`** despite `state.backend.type: rocksdb` | **Flink Operator State (`JVM Heap`)** or huge deserialized POJOs | Heap dump / GC logs + Checkpoint UI (`BroadcastState` / non-keyed `ListState` size) | Move large lookup tables out of `BroadcastState` into keyed `MapState` (RocksDB), shrink POJO allocation churn, or raise `taskmanager.memory.task.heap.size` |
+| **Pod `OOMKilled` (`exit 137`) while JVM `-Xmx` is < 50%** | **#1 MemTable**, **#4 Block Cache**, or **OS Allocator** | `/proc/1/status` (`VmRSS` vs `VmHWM`), `/proc/1/maps` (`jemalloc`), `rocksdb.cur-size-all-mem-tables`, `rocksdb.estimate-table-readers-mem` | Enable `jemalloc` + `dirty_decay_ms`, verify `state.backend.rocksdb.memory.managed: true` + `partitioned-index-filters: true`, audit `.close()` on custom JNI handles |
+| **Sudden write throughput drop / Flink `1000 ms/s` Busy with low CPU** | **#1 Flush Queue** or **#5 Compaction Lag** (**Write Stall**) | `LOG` (`Stalling/Stopping writes`), `rocksdb.num-files-at-level0`, `rocksdb.estimate-pending-compaction-bytes` | Increase `state.backend.rocksdb.thread.num` (`4–8`), set `writebuffer.count: 4`, align `max-size-level-base` with total `L0` trigger size, verify NVMe IOPS |
+| **High `Checkpointed Data Size` (`~30%+` of `Full Size`) & slow Async Checkpoints** | **#1 MemTable** + **#5 Compaction** churning `.sst` files between checkpoints | Flink UI `Checkpoints -> History -> [+] Operator Detail` (`Checkpointed` vs `Full`) | Coalesce updates before RocksDB (`BatchAggregation` / `min_write_buffer_to_merge: 2`), increase `writebuffer.size`, enable `ZSTD` bottommost compression |
+| **High SSD read IOPS on keys that don't exist** | **#3 BloomFilter** disabled or prefix-mismatched | `rocksdb.bloom.filter.useful` vs `rocksdb.bloom.filter.full.positive` | Set `state.backend.rocksdb.use-bloom-filter: true` (`10.0` bits/key) for point `get()` and matching `prefix_extractor` for prefix `seek()` |
+| **Point-read p99 latency degrades gradually over hours** | **#2 `L0` Overlap** or **#4 Block Cache** thrashing | `rocksdb.num-files-at-level0`, `rocksdb.block.cache.hit` vs `miss` | Keep `L0` file count low (`< 8`), lower `write-buffer-ratio` (`0.25–0.30`) so `70–75%` stays in `LRUCache`, set `high-prio-pool-ratio: 0.15` |
+| **Disk size balloons + `seek()` slows `20×` despite deleting keys / State TTL** | **#5 Tombstones** blocked by **Snapshot / `RocksIterator` leak** or uncompacted TTL | `rocksdb.num-snapshots`, `rocksdb.oldest-snapshot-time`, `lsof +L1` (deleted-but-open `.sst` files) | Audit `try-with-resources` on `RocksIterator` / `MapState.iterator()`, enable Flink State TTL `cleanupInRocksdbCompactFilter(1000)` |
 
 ---
 
