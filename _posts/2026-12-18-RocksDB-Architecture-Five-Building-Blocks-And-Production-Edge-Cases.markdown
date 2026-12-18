@@ -629,6 +629,28 @@ flowchart TB
 
 > **Why Slot Sharing Matters for RocksDB:** If your pipeline has **3 keyed stateful operators** (say, a Deduplicator, a Join, and a Sliding Window) collocated inside the same Task Slot, that single slot opens **3 separate RocksDB instances** that **compete for the exact same per-slot `LRUCache` and `WriteBufferManager` budget**!
 
+#### The Production Slot-Sizing Formula (and the `.slotSharingGroup()` Escape Hatch)
+
+Because of Slot Sharing, cluster capacity follows a clean inequality—with **one critical qualifier** on the right-hand side:
+
+```text
+Number of TaskManagers × Slots per TaskManager  ≥  Max Operator Parallelism
+```
+
+Three nuances make this formula accurate in real production clusters:
+
+1. **Use the *highest* operator parallelism (`max`), NOT the sum of subtasks:**
+   - Because Flink's default `SlotSharingGroup` packs one subtask from every operator into the same slot, a **4-operator pipeline running at parallelism `64`** (`4 × 64 = 256` total subtasks, just like Checkpoint `#1338` in Part 5 below) requires **`64` Task Slots**—*not* `256`! (For example, `16 TaskManagers × 4 slots/TM = 64 slots`.)
+2. **Exception — Isolating Heavy RocksDB Operators With Custom `.slotSharingGroup("...")`:**
+   - What if one monster RocksDB window operator is starving lightweight operators of per-slot Managed Memory (`LRUCache`) or CPU? You can isolate it into its own dedicated slot group (`windowStream.slotSharingGroup("heavy-rocksdb")`), giving its RocksDB instance **100% of that slot's Managed Memory pool**!
+   - Once operators sit in *different* Slot Sharing Groups, they **can no longer share slots**, so required cluster capacity becomes the **sum across groups**:
+     ```text
+     Total Slots  ≥  ∑ (Max Parallelism of each Slot Sharing Group)
+     ```
+     *(e.g., `64` slots for `"default"` + `64` slots for `"heavy-rocksdb"` = `128` total slots.)*
+3. **Why `≥` Matters Instead of Exact Equality (`=`):**
+   - Running at zero slack (`16 TaskManagers × 4 slots = 64` for parallelism `64`) works while every pod is healthy—**but** any single TaskManager crash (`OOMKilled` or node eviction) drops available slots to `60`, stalling the entire job (`NoResourceAvailableException`) while Kubernetes schedules, pulls, boots, and registers a replacement pod. Keeping spare slots or standby TaskManagers (`slotmanager.redundant-taskmanagers: 1`) lets Flink fail over onto warm capacity in seconds.
+
 ---
 
 ### Critical Rule #2: Operator State (`JVM Heap`) vs. Keyed State (`RocksDB`)
