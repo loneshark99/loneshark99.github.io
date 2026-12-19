@@ -11,6 +11,8 @@ tags: [microsoft-agent-framework, ai-agents, workflows, dotnet, csharp, system-d
 
 This is Day 1 of a 10-day series on Microsoft Agent Framework patterns. Each day takes one pattern, explains the decision behind it, shows runnable C#/.NET code, and ends with a practice exercise and interview questions. The goal is not to memorize APIs — it is to be able to say, in an interview or a design review, *why* you would build it this way and what it costs.
 
+> **Working code:** the complete runnable C# example for this post is in [Blog-Demo-Apps/agent-framework-patterns/day-01-single-agent-vs-workflow](https://github.com/loneshark99/Blog-Demo-Apps/tree/main/agent-framework-patterns/day-01-single-agent-vs-workflow) — clone, set `OPENAI_API_KEY`, `dotnet run`.
+
 Today's pattern is the first decision every agent system forces on you:
 
 > **Do I build one agent with good instructions and tools, or do I split the work across multiple agents connected by a workflow?**
@@ -112,6 +114,7 @@ using System.ComponentModel;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using OpenAI;
+using OpenAI.Chat; // AsAIAgent() extension for the OpenAI SDK ChatClient
 
 string apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY")
     ?? throw new InvalidOperationException("Set OPENAI_API_KEY first.");
@@ -202,7 +205,7 @@ AIAgent reviewer = chatClient.AsAIAgent(
     name: "reviewer");
 
 Workflow workflow = AgentWorkflowBuilder.BuildSequential(
-    "extract-then-review", extractor, reviewer);
+    "extract-then-review", [extractor, reviewer]);
 
 // Wrap the workflow as an agent so callers use the same RunAsync surface.
 AIAgent workflowAgent = workflow.AsAIAgent(name: "triage-workflow");
