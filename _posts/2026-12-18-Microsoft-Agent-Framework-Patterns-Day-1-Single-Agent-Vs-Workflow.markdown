@@ -9,6 +9,8 @@ tags: [microsoft-agent-framework, ai-agents, workflows, dotnet, csharp, system-d
 
 # Microsoft Agent Framework Patterns, Day 1: Single Agent vs Workflow
 
+> **Updated 2026-12-18 for the latest APIs:** all C# names in this post were re-verified against **Microsoft.Agents.AI 1.29.0** and current Microsoft Learn docs. The preview-era `AgentThread` / `GetNewThread()` / `CreateAIAgent(...)` names are gone: the current API is `AgentSession`, created with `await agent.CreateSessionAsync()`, serialized with `agent.SerializeSessionAsync(session)` / `agent.DeserializeSessionAsync(json)`, and agents are created with `AsAIAgent(...)`. If you see "thread" in older posts or docs, it means what is now called a session.
+
 This is Day 1 of a 10-day series on Microsoft Agent Framework patterns. Each day takes one pattern, explains the decision behind it, shows runnable C#/.NET code, and ends with a practice exercise and interview questions. The goal is not to memorize APIs — it is to be able to say, in an interview or a design review, *why* you would build it this way and what it costs.
 
 > **Working code:** the complete runnable C# example for this post is in [Blog-Demo-Apps/agent-framework-patterns/day-01-single-agent-vs-workflow](https://github.com/loneshark99/Blog-Demo-Apps/tree/main/agent-framework-patterns/day-01-single-agent-vs-workflow) — clone, set `OPENAI_API_KEY`, `dotnet run`.
@@ -153,8 +155,12 @@ string ticket = """
     The payment page spins and then times out. Support has ~40 reports so far.
     """;
 
+// A session carries conversation state across turns. Current API (1.29.0):
+// AgentSession + CreateSessionAsync (preview builds called this AgentThread).
+AgentSession session = await triageAgent.CreateSessionAsync();
+
 Console.WriteLine("=== Single agent ===");
-Console.WriteLine(await triageAgent.RunAsync(ticket));
+Console.WriteLine(await triageAgent.RunAsync(ticket, session));
 ```
 
 ### Run it
@@ -172,7 +178,7 @@ Summary: EU customers cannot complete checkout; payment page times out since 09:
 Next action: Check the payment-gateway error rate; page payments on-call if checkout failures exceed 2% for 5 minutes.
 ```
 
-Notice what the framework did for you: `AsAIAgent` turned a chat client into an `AIAgent` with instructions and tools; `RunAsync` ran the loop — model reads the ticket, decides to call `LookupRunbook("payments")`, gets the result back, and writes the final answer. You wrote no tool-calling loop. That loop, plus sessions, middleware, and tracing hooks, is the agent abstraction.
+Notice what the framework did for you: `AsAIAgent` turned a chat client into an `AIAgent` with instructions and tools; `RunAsync` ran the loop — model reads the ticket, decides to call `LookupRunbook("payments")`, gets the result back, and writes the final answer. You wrote no tool-calling loop. That loop, plus sessions (`AgentSession`, created with `CreateSessionAsync()`, persisted via `agent.SerializeSessionAsync(session)` / `agent.DeserializeSessionAsync(json)`), middleware, and tracing hooks, is the agent abstraction.
 
 Also notice the weakness, because it motivates the split: everything rests on the model *choosing* to call the runbook and *choosing* not to invent facts. For a demo that is fine. For a paging decision, "usually grounded" may not be.
 

@@ -9,10 +9,12 @@ tags: [microsoft-agent-framework, ai-agents, multi-agent, workflows, mcp, semant
 
 # Microsoft Agent Framework Interview Guide, Part 1
 
+> **Updated 2026-12-18 for the latest APIs:** all C# names in this post were re-verified against **Microsoft.Agents.AI 1.29.0** and current Microsoft Learn docs. The preview-era `AgentThread` / `GetNewThread()` / `CreateAIAgent(...)` names are gone: the current API is `AgentSession`, created with `await agent.CreateSessionAsync()`, serialized with `agent.SerializeSessionAsync(session)` / `agent.DeserializeSessionAsync(json)`, and agents are created with `AsAIAgent(...)`. If you see "thread" in older posts or docs, it means what is now called a session.
+
 This is Part 1 of a three-part interview guide I wrote to prepare for Microsoft Agent Framework questions:
 
 - **Part 1 (this post):** what the framework is, agents vs workflows, the single-agent vs multi-agent decision, orchestration patterns, tools, function calling, and MCP.
-- **Part 2:** [conversation state, threads, context and memory providers, and middleware](https://loneshark99.github.io/ai/system-design/2026/12/19/Microsoft-Agent-Framework-Interview-Guide-Part-2-State-Memory-And-Middleware.html)
+- **Part 2:** [conversation state, sessions, context and memory providers, and middleware](https://loneshark99.github.io/ai/system-design/2026/12/19/Microsoft-Agent-Framework-Interview-Guide-Part-2-State-Memory-And-Middleware.html)
 - **Part 3:** [human-in-the-loop, checkpointing, observability, evaluation, security, and hosting](https://loneshark99.github.io/ai/system-design/2026/12/19/Microsoft-Agent-Framework-Interview-Guide-Part-3-Human-In-The-Loop-Evaluation-And-Hosting.html)
 
 The five questions I kept getting asked — and fumbling — are answered in full across the series:
@@ -33,21 +35,21 @@ Three design commitments explain most of the API surface:
 
 1. **Standards-based connectivity.** Tools and agents connect over open protocols — **MCP** (Model Context Protocol) for tools, **A2A** (Agent2Agent) for agent-to-agent communication, and **OpenAPI** for existing REST APIs. You are not locked into one vendor's plugin format.
 2. **Model/provider portability.** The same agent code can sit on Azure OpenAI, OpenAI, other model providers, or local models. The framework abstracts the chat client; your instructions, tools, and workflow graph stay yours.
-3. **Prototype-to-production path.** The same concepts you prototype with — agents, threads, middleware — are the ones you host, trace with OpenTelemetry, checkpoint, and evaluate. There is no rewrite between demo and production, which was the historical pain with research frameworks.
+3. **Prototype-to-production path.** The same concepts you prototype with — agents, sessions, middleware — are the ones you host, trace with OpenTelemetry, checkpoint, and evaluate. There is no rewrite between demo and production, which was the historical pain with research frameworks.
 
-A useful mental model: **an agent is a model plus instructions plus tools plus a conversation thread; a workflow is a graph whose nodes (executors) can be agents or plain code, connected by typed messages.** Everything else — middleware, context providers, checkpointing — hangs off those two nouns.
+A useful mental model: **an agent is a model plus instructions plus tools plus a conversation session; a workflow is a graph whose nodes (executors) can be agents or plain code, connected by typed messages.** Everything else — middleware, context providers, checkpointing — hangs off those two nouns.
 
 ## The core building blocks
 
 | Concept | What it is | Interview one-liner |
 |---|---|---|
 | Agent | LLM + instructions + tools; runs a turn, may call tools, returns a response | "The unit of reasoning." |
-| Thread / session | The conversation state an agent carries across turns | "The unit of memory." (Part 2) |
+| AgentSession | The conversation state an agent carries across turns | "The unit of memory." (Part 2) |
 | Tool / function | A callable the model can invoke, described by a schema | "The unit of action." |
 | Workflow | A directed graph of executors (agents or code) exchanging messages | "The unit of orchestration." |
 | Executor | A workflow node; can wrap an agent or deterministic logic | "Agents are just one kind of node." |
 | Middleware | Cross-cutting pipeline around agent runs and tool calls | "The unit of governance." (Part 2) |
-| Context provider | Supplies/extracts context (memory, RAG) around each run | "Memory as a pipeline stage." (Part 2) |
+| Context provider (`AIContextProvider`) | Supplies/extracts context (memory, RAG) around each run | "Memory as a pipeline stage." (Part 2) |
 | Checkpoint | Persisted workflow state enabling pause/resume | "Durability for long-running work." (Part 3) |
 
 ## Model answer 1: single agent with many tools vs multi-agent workflow
@@ -111,31 +113,31 @@ static async Task<int> GetStockLevel(
     return await inventory.GetAsync(sku, warehouse);
 }
 
-var agent = chatClient.CreateAIAgent(
+var agent = chatClient.AsAIAgent(
     instructions: "You help warehouse staff check inventory. Always confirm the warehouse before answering.",
     tools: [AIFunctionFactory.Create(GetStockLevel)]);
 ```
 
-(Exact API names shift between preview releases — in an interview, describe the shape, not memorized signatures.)
+Here `chatClient` is the OpenAI SDK `ChatClient` (`using OpenAI.Chat;`, package `Microsoft.Agents.AI.OpenAI` 1.29.0); `AsAIAgent(...)` is the current extension that turns it into a `ChatClientAgent`. For Azure OpenAI the same shape applies via `AzureOpenAIClient.GetChatClient(deployment).AsAIAgent(...)`, and the Responses API variant is `GetResponsesClient().AsAIAgent(model: ..., instructions: ...)`. If you already have a Microsoft.Extensions.AI `IChatClient`, construct `new ChatClientAgent(chatClient, instructions, name, description, tools)` directly.
 
 What actually matters, and what I got asked about directly:
 
 - **Descriptions are prompts.** The model chooses tools and fills arguments based on names and descriptions. Annotate every parameter with what it means, its format, and an example. Vague descriptions are the number-one cause of wrong tool calls — this is prompt engineering with a schema.
 - **Validate everything server-side.** The model's arguments are untrusted input, exactly like user input from a web form. Check types, ranges, formats (regex where appropriate), reject bad characters, and authorize the *action*, not just the call. A tool that deletes records must re-check permission inside the tool, every time.
 - **Least privilege by construction.** Give each agent only the tools its job needs (see Model Answer 1). Prefer narrow tools (`CancelOrder(orderId)`) over general ones (`RunSql(query)`). The narrower the tool, the smaller the blast radius of a bad call.
-- **Approval for destructive tools.** Mark dangerous tools as requiring human approval; the framework pauses and asks before executing (Part 3). Read-only tools flow freely.
+- **Approval for destructive tools.** Wrap dangerous tools in `ApprovalRequiredAIFunction` (Microsoft.Extensions.AI): `new ApprovalRequiredAIFunction(AIFunctionFactory.Create(CancelOrder))`. The run then returns `ToolApprovalRequestContent` items instead of executing; you reply with `request.CreateResponse(approved: true/false)` in the same session (Part 3). Read-only tools flow freely.
 - **Idempotency and errors.** Tools get retried — by the framework, by the model, by users. Make write tools idempotent (idempotency keys) and return structured, model-readable errors ("SKU not found; did you mean ABC-124?") so the agent can recover instead of hallucinating around a stack trace.
 - **Tool results are context too.** A tool returning 10 MB of JSON will blow the context window. Paginate, summarize, and return only what the model needs for the next decision.
 
 ## MCP, A2A, and OpenAPI: where tools come from
 
-- **MCP (Model Context Protocol)** is the standard way to expose tools (and resources/prompts) from a separate server process. Agent Framework agents can consume MCP servers as tool sources, and your own tools can be published as MCP servers for other clients. Interview point: MCP decouples *who provides the capability* from *which agent framework consumes it* — the same inventory MCP server serves your Agent Framework app, a Copilot, or another vendor's agent. The security corollary: an MCP server is a trust boundary. Pin/allowlist servers, authenticate, and treat tool descriptions from a third-party server as untrusted text that enters your prompt (tool-poisoning / prompt-injection surface).
-- **A2A (Agent2Agent)** is the equivalent for whole agents: discover another agent's capabilities (agent card), send it tasks, get results — across vendors and organizations. Use MCP for tools, A2A for agents.
+- **MCP (Model Context Protocol)** is the standard way to expose tools (and resources/prompts) from a separate server process. Agent Framework agents can consume MCP servers as tool sources — in current .NET you use the official MCP C# SDK directly (`using ModelContextProtocol.Client; await using var mcpClient = await McpClient.CreateAsync(new StdioClientTransport(...)); var tools = await mcpClient.ListToolsAsync();` then pass them as `AITool`s to `AsAIAgent`); there is no framework-specific MCP factory, and the old `McpClientFactory`/`IMcpClient` names are gone. Your own tools can likewise be published as MCP servers for other clients. Interview point: MCP decouples *who provides the capability* from *which agent framework consumes it* — the same inventory MCP server serves your Agent Framework app, a Copilot, or another vendor's agent. The security corollary: an MCP server is a trust boundary. Pin/allowlist servers, authenticate, and treat tool descriptions from a third-party server as untrusted text that enters your prompt (tool-poisoning / prompt-injection surface).
+- **A2A (Agent2Agent)** is the equivalent for whole agents: discover another agent's capabilities (agent card), send it tasks, get results — across vendors and organizations. Use MCP for tools, A2A for agents. Version note: as of 1.29.0 the core packages are stable, but `Microsoft.Agents.AI.A2A` is still a release candidate (1.29.0-rc1) and the hosting packages are prerelease — pin exact versions and expect churn there.
 - **OpenAPI** tools wrap existing REST APIs from their spec, so a decade of enterprise APIs becomes agent-callable without rewriting them. The gotcha is the same as function calling: spec quality (descriptions, examples) determines call quality, and you should curate which operations you expose rather than dumping an entire API surface on the model.
 
 ## .NET and Python: same concepts, idiomatic surfaces
 
-The framework is one conceptual model with two SDKs. .NET leans on dependency injection, `IChatClient` (Microsoft.Extensions.AI), typed executors, and ASP.NET Core hosting; Python leans on async, decorators for tools, and its own workflow builder. In an interview, say which you'd pick and why: .NET when the surrounding system, team, and hosting are .NET/Azure (my case — enterprise agent/MCP platform work in C#), Python when the ML/data ecosystem around the agent dominates. Concepts — agents, threads, middleware, workflows, checkpointing — transfer one-to-one, which is precisely the point of the unified framework.
+The framework is one conceptual model with two SDKs. .NET leans on dependency injection, `IChatClient` (Microsoft.Extensions.AI), typed executors, and ASP.NET Core hosting; Python leans on async, decorators for tools, and its own workflow builder. In an interview, say which you'd pick and why: .NET when the surrounding system, team, and hosting are .NET/Azure (my case — enterprise agent/MCP platform work in C#), Python when the ML/data ecosystem around the agent dominates. Concepts — agents, sessions, middleware, workflows, checkpointing — transfer one-to-one, which is precisely the point of the unified framework.
 
 ## Rapid-fire Q&A
 
@@ -151,4 +153,4 @@ The framework sends tool schemas with the prompt; the model emits a structured t
 **Q: What's an executor?**
 A workflow node. It receives typed messages, does work (call an agent, run code, call an API), and emits messages along edges. Agents-as-executors is what lets you mix deterministic code and reasoning in one graph.
 
-Next: [Part 2 — state, memory, and middleware](https://loneshark99.github.io/ai/system-design/2026/12/19/Microsoft-Agent-Framework-Interview-Guide-Part-2-State-Memory-And-Middleware.html), where the thread/context-provider model and the middleware ordering question get the full treatment.
+Next: [Part 2 — state, memory, and middleware](https://loneshark99.github.io/ai/system-design/2026/12/19/Microsoft-Agent-Framework-Interview-Guide-Part-2-State-Memory-And-Middleware.html), where the session/context-provider model and the middleware ordering question get the full treatment.
