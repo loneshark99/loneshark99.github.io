@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
+<title id="title">Same order update on HDFS, a batch-first table format, and Apache Paimon</title>
+<desc id="desc">Order 1001 changes from CREATED 49.99 to PAID 49.99 to SHIPPED 54.99. HDFS stores files with no row identity. A batch-first format commits new files in snapshots. Paimon routes the key to a bucket LSM tree, merges versions, and serves batch and streaming reads from snapshots.</desc>
+<rect width="1200" height="680" fill="#ffffff"/>
+<style>
+  .h{font:700 30px sans-serif;fill:#111827}.s{font:400 19px sans-serif;fill:#374151}
+  .b{font:700 21px sans-serif;fill:#111827}.m{font:400 18px monospace;fill:#111827}
+  .box{fill:#f9fafb;stroke:#9ca3af;stroke-width:2;rx:14}
+  .blue{fill:#eff6ff;stroke:#2563eb;stroke-width:2}.green{fill:#ecfdf5;stroke:#059669;stroke-width:3}
+  .amber{fill:#fffbeb;stroke:#d97706;stroke-width:2}.arr{stroke:#374151;stroke-width:3;fill:none;marker-end:url(#a)}
+</style>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 Z" fill="#374151"/></marker></defs>
+<text x="600" y="42" text-anchor="middle" class="h">One order, three storage answers</text>
+<text x="600" y="74" text-anchor="middle" class="s">1001 CREATED 49.99  →  1001 PAID 49.99  →  1001 SHIPPED 54.99</text>
+
+<rect x="30" y="105" width="360" height="500" rx="14" class="box"/>
+<text x="210" y="145" text-anchor="middle" class="b">HDFS / object storage</text>
+<text x="210" y="175" text-anchor="middle" class="s">a filesystem layer</text>
+<rect x="65" y="205" width="290" height="72" rx="10" class="amber"/>
+<text x="210" y="235" text-anchor="middle" class="m">orders/dt=.../part-000.parquet</text>
+<text x="210" y="262" text-anchor="middle" class="s">immutable files, directories</text>
+<path d="M210 285 L210 325" class="arr"/>
+<rect x="65" y="335" width="290" height="92" rx="10" fill="#fff" stroke="#9ca3af" stroke-width="2"/>
+<text x="210" y="368" text-anchor="middle" class="s">No table, key, snapshot,</text>
+<text x="210" y="396" text-anchor="middle" class="s">or changelog semantics</text>
+<text x="210" y="475" text-anchor="middle" class="b">You build:</text>
+<text x="210" y="510" text-anchor="middle" class="s">dedup job + latest-row logic</text>
+<text x="210" y="542" text-anchor="middle" class="s">+ who may read which files</text>
+
+<rect x="420" y="105" width="360" height="500" rx="14" class="box"/>
+<text x="600" y="145" text-anchor="middle" class="b">Batch-first table format</text>
+<text x="600" y="175" text-anchor="middle" class="s">Iceberg / Delta style</text>
+<rect x="455" y="205" width="290" height="72" rx="10" class="blue"/>
+<text x="600" y="235" text-anchor="middle" class="m">snapshot → manifests → files</text>
+<text x="600" y="262" text-anchor="middle" class="s">atomic commits, time travel</text>
+<path d="M600 285 L600 325" class="arr"/>
+<rect x="455" y="335" width="290" height="92" rx="10" fill="#fff" stroke="#9ca3af" stroke-width="2"/>
+<text x="600" y="368" text-anchor="middle" class="s">Update = new file versions</text>
+<text x="600" y="396" text-anchor="middle" class="s">+ delete / merge bookkeeping</text>
+<text x="600" y="475" text-anchor="middle" class="b">Great at:</text>
+<text x="600" y="510" text-anchor="middle" class="s">batch analytics, schema evolution</text>
+<text x="600" y="542" text-anchor="middle" class="s">Frequent small upserts cost more</text>
+
+<rect x="810" y="105" width="360" height="500" rx="14" class="green"/>
+<text x="990" y="145" text-anchor="middle" class="b">Apache Paimon</text>
+<text x="990" y="175" text-anchor="middle" class="s">streaming table format</text>
+<rect x="845" y="195" width="290" height="62" rx="10" fill="#fff" stroke="#059669" stroke-width="2"/>
+<text x="990" y="222" text-anchor="middle" class="m">hash(order_id) → bucket</text>
+<text x="990" y="247" text-anchor="middle" class="s">each bucket: its own LSM tree</text>
+<path d="M990 262 L990 292" class="arr"/>
+<rect x="845" y="300" width="290" height="82" rx="10" fill="#fff" stroke="#059669" stroke-width="2"/>
+<text x="990" y="332" text-anchor="middle" class="s">sorted runs hold versions;</text>
+<text x="990" y="360" text-anchor="middle" class="s">merge engine picks logical row</text>
+<path d="M990 387 L990 417" class="arr"/>
+<rect x="845" y="425" width="290" height="82" rx="10" fill="#fff" stroke="#059669" stroke-width="2"/>
+<text x="990" y="457" text-anchor="middle" class="s">snapshot commits files</text>
+<text x="990" y="485" text-anchor="middle" class="s">batch read + changelog stream</text>
+<text x="990" y="552" text-anchor="middle" class="b">Latest row: 1001 SHIPPED 54.99</text>
+<text x="600" y="650" text-anchor="middle" class="s">Paimon still stores files on HDFS / S3 / local disk — it adds table semantics above them.</text>
+</svg>
