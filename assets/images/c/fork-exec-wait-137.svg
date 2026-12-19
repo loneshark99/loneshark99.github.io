@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="monospace">
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="480" y="36" text-anchor="middle" font-size="22" font-weight="bold" fill="#111">fork / exec / wait — and where 137 comes from</text>
+
+  <!-- shell -->
+  <rect x="60" y="90" width="240" height="90" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+  <text x="180" y="125" text-anchor="middle" font-size="17" font-weight="bold">shell (parent)</text>
+  <text x="180" y="150" text-anchor="middle" font-size="15">PID 1000</text>
+
+  <!-- fork arrow -->
+  <line x1="300" y1="135" x2="400" y2="135" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="350" y="120" text-anchor="middle" font-size="15" font-weight="bold">fork()</text>
+
+  <!-- child copy -->
+  <rect x="410" y="90" width="240" height="90" rx="10" fill="#fef7e0" stroke="#b06000" stroke-width="2"/>
+  <text x="530" y="120" text-anchor="middle" font-size="17" font-weight="bold">child = copy of shell</text>
+  <text x="530" y="145" text-anchor="middle" font-size="15">NEW PID 1001</text>
+  <text x="530" y="167" text-anchor="middle" font-size="13">fork returns 0 here,</text>
+  <text x="530" y="183" text-anchor="middle" font-size="13">1001 in the parent</text>
+
+  <!-- tweak window -->
+  <rect x="410" y="215" width="240" height="80" rx="10" fill="#e6f4ea" stroke="#137333" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="530" y="243" text-anchor="middle" font-size="16" font-weight="bold">tweak window</text>
+  <text x="530" y="266" text-anchor="middle" font-size="13">setenv, dup2 redirects,</text>
+  <text x="530" y="284" text-anchor="middle" font-size="13">pipes, limits, chdir</text>
+  <line x1="530" y1="180" x2="530" y2="212" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- exec -->
+  <rect x="410" y="330" width="240" height="90" rx="10" fill="#fce8e6" stroke="#a50e0e" stroke-width="2"/>
+  <text x="530" y="362" text-anchor="middle" font-size="17" font-weight="bold">your app (echo / JVM)</text>
+  <text x="530" y="387" text-anchor="middle" font-size="15">STILL PID 1001</text>
+  <text x="530" y="408" text-anchor="middle" font-size="13">image replaced, PID kept</text>
+  <line x1="530" y1="295" x2="530" y2="327" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="585" y="315" font-size="15" font-weight="bold">execve()</text>
+
+  <!-- outcomes -->
+  <rect x="720" y="300" width="210" height="70" rx="10" fill="#e6f4ea" stroke="#137333" stroke-width="2"/>
+  <text x="825" y="330" text-anchor="middle" font-size="15" font-weight="bold">exits normally</text>
+  <text x="825" y="353" text-anchor="middle" font-size="14">code 0, 1, 3, ...</text>
+  <rect x="720" y="400" width="210" height="80" rx="10" fill="#fce8e6" stroke="#a50e0e" stroke-width="2"/>
+  <text x="825" y="428" text-anchor="middle" font-size="15" font-weight="bold">killed by signal 9</text>
+  <text x="825" y="451" text-anchor="middle" font-size="14">SIGKILL (OOM killer)</text>
+  <text x="825" y="470" text-anchor="middle" font-size="14">app never runs again</text>
+  <line x1="650" y1="360" x2="717" y2="340" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="650" y1="395" x2="717" y2="430" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- waitpid -->
+  <rect x="60" y="330" width="240" height="120" rx="10" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+  <text x="180" y="362" text-anchor="middle" font-size="16" font-weight="bold">parent: waitpid(1001)</text>
+  <text x="180" y="388" text-anchor="middle" font-size="14">WIFEXITED -&gt; code</text>
+  <text x="180" y="410" text-anchor="middle" font-size="14">WIFSIGNALED -&gt; signal</text>
+  <text x="180" y="434" text-anchor="middle" font-size="14" font-weight="bold">shell reports 128 + signal</text>
+  <path d="M 720 440 L 660 500 L 310 500 L 305 455" fill="none" stroke="#111" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="480" y="525" text-anchor="middle" font-size="16" font-weight="bold">137 = 128 + 9 (SIGKILL) — the parent reports it; the app cannot</text>
+  <text x="180" y="245" text-anchor="middle" font-size="14">parent waits here</text>
+  <text x="180" y="267" text-anchor="middle" font-size="14">while child runs</text>
+  <line x1="180" y1="180" x2="180" y2="327" stroke="#888" stroke-width="2" stroke-dasharray="5 5" marker-end="url(#arr)"/>
+
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#111"/>
+    </marker>
+  </defs>
+</svg>
