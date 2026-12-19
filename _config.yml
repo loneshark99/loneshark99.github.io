@@ -38,6 +38,7 @@ mermaid:
   version: "10.9.0"
 
 # Build settings
+future: true
 markdown: kramdown
 plugins:
   - jekyll-remote-theme
