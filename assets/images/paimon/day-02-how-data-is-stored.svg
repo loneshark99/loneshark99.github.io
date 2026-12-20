@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+<title id="title">How Apache Paimon stores a primary-key table: bucket, LSM tree, snapshot</title>
+<desc id="desc">A record is hashed by primary key into a bucket. Each bucket has its own LSM tree: writers buffer in memory, flush sorted Level-0 files, and compaction merges sorted runs into higher levels. A snapshot references manifests that list the live files, and readers merge versions of the same key into one logical row.</desc>
+<rect width="1200" height="760" fill="#ffffff"/>
+<style>
+  .h{font:700 30px sans-serif;fill:#111827}.s{font:400 19px sans-serif;fill:#374151}
+  .b{font:700 21px sans-serif;fill:#111827}.m{font:400 18px monospace;fill:#111827}
+  .box{fill:#eff6ff;stroke:#2563eb;stroke-width:2;rx:12}
+  .box2{fill:#fef9c3;stroke:#ca8a04;stroke-width:2;rx:12}
+  .box3{fill:#dcfce7;stroke:#16a34a;stroke-width:2;rx:12}
+  .arr{stroke:#111827;stroke-width:3;fill:none;marker-end:url(#ah)}
+</style>
+<defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#111827"/></marker></defs>
+<text x="40" y="52" class="h">One bucket = one LSM tree (order 1001 traced through)</text>
+
+<rect x="40" y="90" width="250" height="120" class="box"/>
+<text x="65" y="128" class="b">1. Record</text>
+<text x="65" y="160" class="m">1001 PAID 49.99</text>
+<text x="65" y="188" class="s">hash(order_id)</text>
+
+<path d="M290 150 H350" class="arr"/>
+<rect x="360" y="90" width="250" height="120" class="box"/>
+<text x="385" y="128" class="b">2. Bucket</text>
+<text x="385" y="160" class="m">bucket-0/</text>
+<text x="385" y="188" class="s">fixed: hash % N buckets</text>
+
+<path d="M610 150 H670" class="arr"/>
+<rect x="680" y="90" width="480" height="120" class="box2"/>
+<text x="705" y="128" class="b">3. Writer memory buffer (memtable)</text>
+<text x="705" y="160" class="s">buffer, sort by key, flush when full / at commit</text>
+<text x="705" y="188" class="m">write-buffer-size (default 256 mb)</text>
+
+<path d="M920 210 V270" class="arr"/>
+<rect x="680" y="280" width="480" height="150" class="box2"/>
+<text x="705" y="318" class="b">4. Level 0: flushed sorted files</text>
+<text x="705" y="350" class="m">data-*.parquet  1001 CREATED</text>
+<text x="705" y="380" class="m">data-*.parquet  1001 PAID</text>
+<text x="705" y="410" class="s">each L0 file = its own sorted run; versions coexist</text>
+
+<path d="M920 430 V490" class="arr"/>
+<rect x="680" y="500" width="480" height="110" class="box3"/>
+<text x="705" y="538" class="b">5. Compaction → higher levels</text>
+<text x="705" y="570" class="s">merge runs, drop superseded versions,</text>
+<text x="705" y="598" class="s">non-overlapping files per level</text>
+
+<rect x="40" y="280" width="570" height="330" class="box"/>
+<text x="65" y="318" class="b">On storage (HDFS / S3 / local disk)</text>
+<text x="65" y="356" class="m">default.db/orders/</text>
+<text x="85" y="388" class="m">schema/schema-0</text>
+<text x="85" y="420" class="m">snapshot/snapshot-&lt;id&gt;</text>
+<text x="85" y="452" class="m">manifest/manifest-list-*, manifest-*</text>
+<text x="85" y="484" class="m">bucket-0/data-&lt;uuid&gt;.parquet</text>
+<text x="65" y="528" class="s">Partitioned? dt=20261220/ sits before bucket-0/.</text>
+<text x="65" y="560" class="s">Snapshot → manifest list → manifests → live files.</text>
+<text x="65" y="592" class="s">Readers follow metadata, not a directory listing.</text>
+
+<path d="M610 540 H670" class="arr"/>
+<text x="40" y="680" class="b">Read: merge sorted runs by key → one logical row:  1001 SHIPPED 54.99</text>
+<text x="40" y="716" class="s">Inspect it yourself:  SELECT ... FROM `orders$files`;   SELECT ... FROM `orders$snapshots`;</text>
+</svg>
