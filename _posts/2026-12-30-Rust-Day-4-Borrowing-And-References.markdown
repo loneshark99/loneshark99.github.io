@@ -119,3 +119,5 @@ Trace the owner: `message` owns the text the entire time. `length` borrows it sh
 From the example README: uncomment each error block and read the full compiler message; fix the reader/mutation clash by moving the print above the mutation; change `length` to demand `&mut` and see why a read-only function should not; change what `shout_in_place` appends and predict first; add a third shared reader, then try mutating while it is still alive.
 
 Tomorrow, Day 5: structs and `impl` methods — grouping data together and giving it behavior, the Rust way instead of classes.
+
+<!-- pages rebuild trigger 2026-12-30 -->
