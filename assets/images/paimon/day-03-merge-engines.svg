@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" role="img" aria-labelledby="title desc">
+<title id="title">Apache Paimon merge engines: same order, four logical rows</title>
+<desc id="desc">Order 1001 arrives as CREATED, PAID, then SHIPPED versions in one bucket LSM tree. The merge engine decides the one logical row: deduplicate keeps the latest (SHIPPED), partial-update keeps non-null fields from each writer, aggregation sums and maxes contributions, and first-row keeps the first received row (CREATED).</desc>
+<rect width="1200" height="780" fill="#ffffff"/>
+<style>
+  .h{font:700 30px sans-serif;fill:#111827}.s{font:400 18px sans-serif;fill:#374151}
+  .b{font:700 21px sans-serif;fill:#111827}.m{font:400 17px monospace;fill:#111827}
+  .box{fill:#eff6ff;stroke:#2563eb;stroke-width:2}
+  .box2{fill:#fef9c3;stroke:#ca8a04;stroke-width:2}
+  .box3{fill:#dcfce7;stroke:#16a34a;stroke-width:2}
+  .box4{fill:#fce7f3;stroke:#db2777;stroke-width:2}
+  .arr{stroke:#111827;stroke-width:3;fill:none;marker-end:url(#ah)}
+</style>
+<defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#111827"/></marker></defs>
+<text x="40" y="50" class="h">Same physical versions, four merge engines, four logical rows</text>
+<text x="40" y="82" class="s">Day 2: versions coexist in sorted runs. Day 3: who collapses them, and by what rule?</text>
+
+<rect x="40" y="110" width="330" height="560" rx="12" class="box"/>
+<text x="65" y="148" class="b">Physical versions (one bucket)</text>
+<text x="65" y="190" class="m">1001  CREATED  49.99  v1</text>
+<text x="65" y="228" class="m">1001  PAID     49.99  v2</text>
+<text x="65" y="266" class="m">1001  SHIPPED  54.99  v3</text>
+<text x="65" y="312" class="s">Immutable files, sorted runs.</text>
+<text x="65" y="340" class="s">Merge happens on read and</text>
+<text x="65" y="368" class="s">again at compaction.</text>
+<text x="65" y="424" class="b">Question per engine:</text>
+<text x="65" y="462" class="s">What does a new record for</text>
+<text x="65" y="490" class="s">an existing key MEAN?</text>
+<text x="65" y="546" class="m">replacement? patch?</text>
+<text x="65" y="580" class="m">contribution? duplicate?</text>
+<text x="65" y="634" class="s">That meaning is a table option:</text>
+<text x="65" y="662" class="m">'merge-engine' = '...'</text>
+
+<path d="M370 175 H430" class="arr"/>
+<rect x="440" y="110" width="720" height="125" rx="12" class="box3"/>
+<text x="465" y="148" class="b">deduplicate (default) — latest row wins</text>
+<text x="465" y="186" class="m">1001, 501, SHIPPED, 54.99</text>
+<text x="465" y="216" class="s">sequence.field = version: late PAID v2 cannot overwrite SHIPPED v3. CDC / upsert.</text>
+
+<path d="M370 310 H430" class="arr"/>
+<rect x="440" y="255" width="720" height="125" rx="12" class="box2"/>
+<text x="465" y="293" class="b">partial-update — non-null fields win, null = no opinion</text>
+<text x="465" y="331" class="m">1001, 501, PAID, 54.99, UPS</text>
+<text x="465" y="361" class="s">Orders, payments, shipping each write their own columns. Wide-table assembly.</text>
+
+<path d="M370 445 H430" class="arr"/>
+<rect x="440" y="400" width="720" height="125" rx="12" class="box4"/>
+<text x="465" y="438" class="b">aggregation — inputs are contributions</text>
+<text x="465" y="476" class="m">1001, items=4 (sum 1+1+2), amount=54.99 (max), SHIPPED</text>
+<text x="465" y="506" class="s">Replay adds again: sum is not idempotent. Streaming metrics / counters.</text>
+
+<path d="M370 580 H430" class="arr"/>
+<rect x="440" y="545" width="720" height="125" rx="12" class="box"/>
+<text x="465" y="583" class="b">first-row — first received wins, rest ignored</text>
+<text x="465" y="621" class="m">1001, 501, CREATED, 49.99</text>
+<text x="465" y="651" class="s">No sequence.field, no deletes. First by arrival, not event time. Log dedup.</text>
+
+<text x="40" y="735" class="s">Streaming readers need more: partial-update / aggregation require changelog-producer lookup or full-compaction (Day 4).</text>
+</svg>
