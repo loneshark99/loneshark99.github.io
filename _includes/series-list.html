@@ -17,7 +17,7 @@
   {%- assign post = series_posts | where: "series_day", planned.day | first %}
   <li>
     {%- if post %}
-    <a href="{{ post.url | relative_url }}"><strong>Day {{ planned.day }}: {{ post.title | remove_first: "C, " | remove_first: "Rust, " | remove_first: "Apache Paimon, " | remove_first: "Microsoft Agent Framework Patterns, " | escape }}</strong></a>
+    <a href="{{ post.url | relative_url }}"><strong>{{ post.title | escape }}</strong></a>
     <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %d, %Y" }}</time>
     {%- if post.description %}<br>{{ post.description | escape }}{% endif %}
     {%- else %}
