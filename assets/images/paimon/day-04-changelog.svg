@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+<title id="title">Apache Paimon changelog producers: who supplies the old row?</title>
+<desc id="desc">Order 1001 is upserted as CREATED, PAID, then SHIPPED with no old row in the input. With changelog-producer none, a streaming reader sees only merged new values and Flink needs a stateful normalize operator to reconstruct update-before rows. With lookup, Paimon fetches the old row before commit and writes a complete changelog: insert, then update-before and update-after pairs, which downstream can apply directly.</desc>
+<rect width="1200" height="760" fill="#ffffff"/>
+<style>
+  .h{font:700 30px sans-serif;fill:#111827}.s{font:400 18px sans-serif;fill:#374151}
+  .b{font:700 21px sans-serif;fill:#111827}.m{font:400 17px monospace;fill:#111827}
+  .box{fill:#eff6ff;stroke:#2563eb;stroke-width:2}
+  .box2{fill:#fef9c3;stroke:#ca8a04;stroke-width:2}
+  .box3{fill:#dcfce7;stroke:#16a34a;stroke-width:2}
+  .box4{fill:#fce7f3;stroke:#db2777;stroke-width:2}
+  .arr{stroke:#111827;stroke-width:3;fill:none;marker-end:url(#ah)}
+</style>
+<defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#111827"/></marker></defs>
+<text x="40" y="50" class="h">Changelog: who supplies the old row (-U)?</text>
+<text x="40" y="82" class="s">Input is plain upserts. Downstream SUM(amount) needs old AND new to apply the delta.</text>
+
+<rect x="40" y="110" width="300" height="250" rx="12" class="box"/>
+<text x="65" y="148" class="b">Writer input (upserts)</text>
+<text x="65" y="190" class="m">1001 CREATED 49.99</text>
+<text x="65" y="228" class="m">1001 PAID    49.99</text>
+<text x="65" y="266" class="m">1001 SHIPPED 54.99</text>
+<text x="65" y="312" class="s">No old row anywhere</text>
+<text x="65" y="340" class="s">in this stream.</text>
+
+<path d="M340 200 L430 200" class="arr"/>
+<path d="M340 300 L430 480" class="arr"/>
+
+<rect x="440" y="110" width="320" height="250" rx="12" class="box2"/>
+<text x="465" y="148" class="b">producer = none (default)</text>
+<text x="465" y="190" class="s">No changelog files.</text>
+<text x="465" y="222" class="s">Reader sees merged changes</text>
+<text x="465" y="250" class="s">across snapshots: new values,</text>
+<text x="465" y="278" class="s">removed keys. Old values: gone.</text>
+<text x="465" y="322" class="s">Flink normalize operator must</text>
+<text x="465" y="350" class="s">remember every key in state.</text>
+
+<rect x="440" y="400" width="320" height="300" rx="12" class="box3"/>
+<text x="465" y="438" class="b">producer = lookup</text>
+<text x="465" y="480" class="s">Before commit, Paimon point-</text>
+<text x="465" y="508" class="s">looks-up the stored row in the</text>
+<text x="465" y="536" class="s">bucket (memory + local-disk</text>
+<text x="465" y="564" class="s">cache), then writes changelog</text>
+<text x="465" y="592" class="s">files next to the data files.</text>
+<text x="465" y="640" class="s">Cost: lookup + double write.</text>
+<text x="465" y="668" class="s">Gain: complete changelog.</text>
+
+<path d="M760 235 L850 235" class="arr"/>
+<path d="M760 550 L850 550" class="arr"/>
+
+<rect x="860" y="110" width="300" height="250" rx="12" class="box4"/>
+<text x="885" y="148" class="b">Downstream (none)</text>
+<text x="885" y="190" class="m">+U SHIPPED 54.99</text>
+<text x="885" y="228" class="s">Delta = 54.99 - ???</text>
+<text x="885" y="266" class="s">Correct only if downstream</text>
+<text x="885" y="294" class="s">kept the old value itself</text>
+<text x="885" y="322" class="s">(normalize state, RocksDB).</text>
+
+<rect x="860" y="400" width="300" height="300" rx="12" class="box3"/>
+<text x="885" y="438" class="b">Downstream (lookup)</text>
+<text x="885" y="480" class="m">+I CREATED 49.99</text>
+<text x="885" y="514" class="m">-U CREATED 49.99</text>
+<text x="885" y="548" class="m">+U PAID    49.99</text>
+<text x="885" y="582" class="m">-U PAID    49.99</text>
+<text x="885" y="616" class="m">+U SHIPPED 54.99</text>
+<text x="885" y="660" class="s">Delta = -49.99 + 54.99 = +5.00</text>
+</svg>
