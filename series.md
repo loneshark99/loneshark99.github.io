@@ -9,7 +9,7 @@ search_exclude: true
 
 # Tutorial Series
 
-Daily, day-by-day tutorial series. Pick a topic and work through it in order — each series page lists every day, published and planned.
+Daily, day-by-day tutorial series, plus flagship debugging guides. Pick a topic and work through it in order — each series page lists every part, published and planned.
 
 {% for entry in site.data.series %}
 {% assign slug = entry[0] %}
@@ -19,6 +19,6 @@ Daily, day-by-day tutorial series. Pick a topic and work through it in order —
 
 {{ info.tagline }}
 
-**{{ published.size }} of {{ info.total_days }} days published.**
+**{{ published.size }} of {{ info.total_days }} {{ info.unit_plural | default: "days" }} published.**
 {% if published.size > 0 %}Latest: [{{ published.last.title | escape }}]({{ published.last.url | relative_url }}) ({{ published.last.date | date: "%b %d, %Y" }}).{% endif %}
 {% endfor %}

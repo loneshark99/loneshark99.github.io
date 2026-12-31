@@ -3,10 +3,14 @@ layout: post
 title: "The Complete Kubernetes Debugging Guide: Pods, Services, Networking, Storage, and RBAC"
 date: 2026-12-31 12:05:00 +0000
 categories: [kubernetes, debugging, devops]
+series: kubernetes-debugging
+series_day: 1
 description: "Stop guessing. Debug any cluster with this exact workflow - pods, deployments, services, ingress, ConfigMaps, storage, RBAC, nodes, and kubectl debug."
 ---
 
 # The Complete Kubernetes Debugging Guide: Pods, Services, Networking, Storage, and RBAC
+
+{% include series-nav.html %}
 
 Most Kubernetes incidents I have seen were not hard because Kubernetes is mysterious. They were hard because somebody started in the middle. They stared at an Ingress while the pod was crash looping. They rewrote a Service selector while the real problem was a readiness probe pointing at the wrong port.
 

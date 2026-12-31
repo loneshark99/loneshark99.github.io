@@ -3,7 +3,8 @@
 # Convention for the daily series jobs: every series post carries two extra
 # front-matter fields, and that is all it takes to appear here automatically:
 #
-#   series: c            # one of: c, agent-framework, rust, paimon
+#   series: c            # one of: c, agent-framework, rust, paimon,
+#                        #         linux-debugging, kubernetes-debugging
 #   series_day: 4        # integer day number
 #
 # and one line right after the post's H1:
@@ -119,3 +120,23 @@ paimon:
       title: "Paimon vs Kafka vs RocksDB vs Iceberg"
     - day: 10
       title: "Interview Capstone: Design a Realtime Lakehouse"
+
+linux-debugging:
+  title: "Linux Debugging"
+  tagline: "Flagship Linux debugging guides: boot, systemd, networking, disk, memory, CPU, permissions, and strace — the workflow for debugging any Linux system like a senior SRE."
+  total_days: 1
+  unit: "Part"
+  unit_plural: "parts"
+  planned:
+    - day: 1
+      title: "The Complete Linux Debugging Guide"
+
+kubernetes-debugging:
+  title: "Kubernetes Debugging"
+  tagline: "Flagship Kubernetes debugging guides: pods, deployments, services, ingress, ConfigMaps, storage, RBAC, nodes, and kubectl debug — find which contract broke first."
+  total_days: 1
+  unit: "Part"
+  unit_plural: "parts"
+  planned:
+    - day: 1
+      title: "The Complete Kubernetes Debugging Guide"

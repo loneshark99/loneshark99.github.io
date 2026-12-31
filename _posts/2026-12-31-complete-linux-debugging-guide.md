@@ -3,8 +3,12 @@ layout: post
 title: "The Complete Linux Debugging Guide: From It Won't Boot to Why Is It So Slow?"
 date: 2026-12-31 12:00:00 +0000
 categories: [linux, debugging, devops]
+series: linux-debugging
+series_day: 1
 description: "Every command, log, and workflow you need to debug any Linux system like a senior SRE - boot, systemd, networking, disk, memory, CPU, permissions, and strace."
 ---
+
+{% include series-nav.html %}
 
 Linux rarely fails mysteriously. It fails at a specific layer and usually leaves evidence. A service did not start because a port was taken. A disk stays full after you delete a huge log because a process holds the deleted file open. SSH rejects your key because a directory is group-writable. The machine feels slow with idle CPU because processes wait on disk.
 

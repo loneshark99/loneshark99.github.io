@@ -12,12 +12,14 @@
   {%- assign prev_post = series_posts | where: "series_day", prev_day | first -%}
   {%- assign next_post = series_posts | where: "series_day", next_day | first -%}
   {%- capture series_url -%}/series/{{ page.series }}/{%- endcapture -%}
+  {%- assign unit = series_info.unit | default: "Day" -%}
+  {%- assign units = series_info.unit_plural | default: "days" -%}
 <blockquote class="series-nav">
   <p><strong>Part of the <a href="{{ series_url | relative_url }}">{{ series_info.title }} series</a></strong>
-  — Day {{ page.series_day }} of {{ series_info.total_days }}.
-  <a href="{{ series_url | relative_url }}">See all days</a>
-  {%- if prev_post %} · <a href="{{ prev_post.url | relative_url }}">&larr; Day {{ prev_day }}</a>{% endif -%}
-  {%- if next_post %} · <a href="{{ next_post.url | relative_url }}">Day {{ next_day }} &rarr;</a>{% endif -%}
+  {%- if series_info.total_days > 1 %} — {{ unit }} {{ page.series_day }} of {{ series_info.total_days }}{% endif %}.
+  <a href="{{ series_url | relative_url }}">See all {{ units }}</a>
+  {%- if prev_post %} · <a href="{{ prev_post.url | relative_url }}">&larr; {{ unit }} {{ prev_day }}</a>{% endif -%}
+  {%- if next_post %} · <a href="{{ next_post.url | relative_url }}">{{ unit }} {{ next_day }} &rarr;</a>{% endif -%}
   </p>
 </blockquote>
 {%- endif -%}

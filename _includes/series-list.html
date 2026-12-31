@@ -7,10 +7,12 @@
 {%- endcomment -%}
 {%- assign series_info = site.data.series[include.series] -%}
 {%- assign series_posts = site.posts | where: "series", include.series | sort: "series_day" -%}
+{%- assign unit = series_info.unit | default: "Day" -%}
+{%- assign units = series_info.unit_plural | default: "days" -%}
 <p>{{ series_info.tagline }}</p>
-<p><strong>{{ series_posts.size }} of {{ series_info.total_days }} days published.</strong>
-{%- if series_posts.size > 0 %} Start at <a href="{{ series_posts.first.url | relative_url }}">Day {{ series_posts.first.series_day }}</a>{% endif %}
-{%- if series_posts.size > 1 %} or jump to the latest, <a href="{{ series_posts.last.url | relative_url }}">Day {{ series_posts.last.series_day }}</a>{% endif %}.</p>
+<p><strong>{{ series_posts.size }} of {{ series_info.total_days }} {{ units }} published.</strong>
+{%- if series_posts.size > 0 %} Start at <a href="{{ series_posts.first.url | relative_url }}">{{ unit }} {{ series_posts.first.series_day }}</a>{% endif %}
+{%- if series_posts.size > 1 %} or jump to the latest, <a href="{{ series_posts.last.url | relative_url }}">{{ unit }} {{ series_posts.last.series_day }}</a>{% endif %}.</p>
 
 <ol class="series-days">
 {%- for planned in series_info.planned %}
@@ -21,7 +23,7 @@
     <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %d, %Y" }}</time>
     {%- if post.description %}<br>{{ post.description | escape }}{% endif %}
     {%- else %}
-    <strong>Day {{ planned.day }}: {{ planned.title | escape }}</strong> <em>(coming soon)</em>
+    <strong>{{ unit }} {{ planned.day }}: {{ planned.title | escape }}</strong> <em>(coming soon)</em>
     {%- endif %}
   </li>
 {%- endfor %}
