@@ -5,6 +5,8 @@ description: "Day 4 of a 10-day Apache Paimon series: +I/-U/+U/-D rowkinds, comp
 date: 2026-12-31 08:25:00 -0800
 categories: [flink, system-design]
 tags: [paimon, flink, changelog, lakehouse, streaming, interview]
+series: paimon
+series_day: 4
 ---
 
 This is Day 4 of a 10-day series on Apache Paimon. Day 3 ended with a footnote: the merge engine decides the one logical row, but a streaming reader downstream does not consume logical rows — it consumes *changes*. Today is that footnote, and it is where Paimon designs quietly go wrong: correct batch numbers, broken downstream stream.

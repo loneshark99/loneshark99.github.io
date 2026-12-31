@@ -5,9 +5,13 @@ description: "Day 1 of a 10-day Microsoft Agent Framework patterns series: when 
 date: 2026-12-18 19:00:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, workflows, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 1
 ---
 
 # Microsoft Agent Framework Patterns, Day 1: Single Agent vs Workflow
+
+{% include series-nav.html %}
 
 > **Updated 2026-12-18 for the latest APIs:** all C# names in this post were re-verified against **Microsoft.Agents.AI 1.29.0** and current Microsoft Learn docs. The preview-era `AgentThread` / `GetNewThread()` / `CreateAIAgent(...)` names are gone: the current API is `AgentSession`, created with `await agent.CreateSessionAsync()`, serialized with `agent.SerializeSessionAsync(session)` / `agent.DeserializeSessionAsync(json)`, and agents are created with `AsAIAgent(...)`. If you see "thread" in older posts or docs, it means what is now called a session.
 

@@ -5,6 +5,8 @@ description: "Day 2 of a 10-day Apache Paimon series: buckets, one LSM tree per 
 date: 2026-12-20 08:25:00 -0800
 categories: [flink, system-design]
 tags: [paimon, flink, lsm, rocksdb, lakehouse, storage, interview]
+series: paimon
+series_day: 2
 ---
 
 This is Day 2 of a 10-day series on Apache Paimon. Day 1 answered *why* it exists. Today is the question I actually asked first: **how is the data stored?** Same orders data, traced all the way down to files.

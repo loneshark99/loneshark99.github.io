@@ -5,9 +5,13 @@ description: "Day 6 of a 10-day Microsoft Agent Framework patterns series: a hum
 date: 2026-12-31 09:56:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, human-in-the-loop, checkpointing, workflows, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 6
 ---
 
 # Microsoft Agent Framework Patterns, Day 6: Human-in-the-Loop Checkpointing
+
+{% include series-nav.html %}
 
 Day 5 was what the agent remembers. Today is what happens when the agent must *stop* — a payment, a delete, a deploy — and wait for a human who may answer in minutes, hours, or days.
 

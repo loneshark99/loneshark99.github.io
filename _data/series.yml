@@ -1,0 +1,121 @@
+# Daily tutorial series on Technical Babbling.
+#
+# Convention for the daily series jobs: every series post carries two extra
+# front-matter fields, and that is all it takes to appear here automatically:
+#
+#   series: c            # one of: c, agent-framework, rust, paimon
+#   series_day: 4        # integer day number
+#
+# and one line right after the post's H1:
+#
+#   {% include series-nav.html %}
+#
+# The series index pages (/series/, /series/c/, ...) list published posts by
+# matching that front matter, in series_day order, and show the planned days
+# below as "coming soon" until a post with that series_day exists. When a
+# planned day's topic changes, edit its title here; published days always show
+# the post's own title/date/description, not the planned title.
+
+c:
+  title: "C Programming"
+  tagline: "A 10-day C refresher: fast through syntax, deep on the memory model and Linux syscalls, with compile-tested examples."
+  total_days: 10
+  planned:
+    - day: 1
+      title: "Pointers and the Memory Model"
+    - day: 2
+      title: "malloc/free and Manual Ownership"
+    - day: 3
+      title: "Structs, Arrays, and Strings as char*"
+    - day: 4
+      title: "Linked List with Raw Pointers"
+    - day: 5
+      title: "File I/O and File Descriptors"
+    - day: 6
+      title: "fork/exec/waitpid: A Tiny Shell"
+    - day: 7
+      title: "Pipes and dup2"
+    - day: 8
+      title: "mmap and a Mini malloc"
+    - day: 9
+      title: "Sockets: TCP Echo Server"
+    - day: 10
+      title: "epoll Event Loop"
+
+agent-framework:
+  title: "Microsoft Agent Framework Patterns"
+  tagline: "A 10-day series on Microsoft Agent Framework patterns in C#/.NET, verified against the latest released Microsoft.Agents.AI package, each day with a runnable example and an agent system-design prompt."
+  total_days: 10
+  planned:
+    - day: 1
+      title: "Single Agent vs Workflow"
+    - day: 2
+      title: "Orchestration Patterns"
+    - day: 3
+      title: "Tools as a Contract"
+    - day: 4
+      title: "Middleware Pipeline"
+    - day: 5
+      title: "Session and Context Providers"
+    - day: 6
+      title: "Human-in-the-Loop Checkpointing"
+    - day: 7
+      title: "Structured Output"
+    - day: 8
+      title: "Evaluation Gates"
+    - day: 9
+      title: "Observability"
+    - day: 10
+      title: "MCP and A2A"
+
+rust:
+  title: "Rust"
+  tagline: "A 10-day complete-beginner Rust series: every term defined, each idea mapped to its C#/Java equivalent, small-modification practice."
+  total_days: 10
+  planned:
+    - day: 1
+      title: "Getting Started"
+    - day: 2
+      title: "Functions, Expressions, and Control Flow"
+    - day: 3
+      title: "Ownership and Move, Gently"
+    - day: 4
+      title: "Borrowing and References"
+    - day: 5
+      title: "Structs and impl Methods"
+    - day: 6
+      title: "Enums, Option, and Pattern Matching"
+    - day: 7
+      title: "Result and Error Handling with ?"
+    - day: 8
+      title: "Vec, HashMap, and Iterators"
+    - day: 9
+      title: "Traits and Generics, an Introduction"
+    - day: 10
+      title: "Lifetimes, Gently, plus Box: Mini Capstone"
+
+paimon:
+  title: "Apache Paimon"
+  tagline: "A 10-day Apache Paimon series for Flink engineers: how the streaming table format stores data, merges updates, and emits changelogs, with Flink SQL examples and real diagrams."
+  total_days: 10
+  planned:
+    - day: 1
+      title: "Why Paimon Exists"
+    - day: 2
+      title: "How Data Is Stored"
+    - day: 3
+      title: "Primary-Key Tables and Merge Engines"
+    - day: 4
+      title: "Changelog: Who Supplies the Old Row?"
+    - day: 5
+      title: "Snapshots, Manifests, Schema Evolution, and Time Travel"
+    - day: 6
+      title: "Joins: Batch vs Streaming, Bucket and Lookup Joins"
+    - day: 7
+      title: "Compaction Deep Dive"
+    - day: 8
+      title: "Catalogs and Storage"
+    - day: 9
+      title: "Paimon vs Kafka vs RocksDB vs Iceberg"
+    - day: 10
+      title: "Interview Capstone: Design a Realtime Lakehouse"

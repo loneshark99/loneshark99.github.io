@@ -5,9 +5,13 @@ description: "Day 2 of a 10-day C refresher series: malloc, calloc, realloc, fre
 date: 2026-12-30 07:30:00 -0800
 categories: [c, systems]
 tags: [c, malloc, memory, ownership, linux, systems, interview]
+series: c
+series_day: 2
 ---
 
 # C, Day 2: malloc/free and Manual Ownership
+
+{% include series-nav.html %}
 
 Day 1 was the memory model: a pointer is an address plus a type, and nobody polices it. Today is the bill for that freedom. Heap memory in C has exactly one rule — **somebody owns each block, and that owner frees it exactly once** — and the language enforces none of it. No GC, no reference counting, no `using` block. The discipline Java and C# automate is a convention you keep by hand, and every classic C security bug is that convention breaking.
 

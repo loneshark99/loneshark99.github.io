@@ -5,6 +5,8 @@ description: "Day 3 of a 10-day Apache Paimon series: deduplicate, partial-updat
 date: 2026-12-30 08:25:00 -0800
 categories: [flink, system-design]
 tags: [paimon, flink, merge-engine, lakehouse, streaming, interview]
+series: paimon
+series_day: 3
 ---
 
 This is Day 3 of a 10-day series on Apache Paimon. Day 2 left three physical versions of order `1001` sitting in sorted runs and promised someone collapses them into one logical row. Today: that someone, and the four rules it can follow.

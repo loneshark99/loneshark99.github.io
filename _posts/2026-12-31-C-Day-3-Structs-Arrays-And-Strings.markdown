@@ -5,9 +5,13 @@ description: "Day 3 of a 10-day C refresher series: struct layout and padding tr
 date: 2026-12-31 07:30:00 -0800
 categories: [c, systems]
 tags: [c, structs, arrays, strings, memory, linux, systems, interview]
+series: c
+series_day: 3
 ---
 
 # C, Day 3: Structs, Arrays, and Strings as char*
+
+{% include series-nav.html %}
 
 Day 1: a pointer is an address plus a type. Day 2: heap blocks have exactly one owner who frees exactly once. Today is what the bytes at an address actually look like. In C# and Java, a class hides its layout, an array knows its length, and a string is an object. In C, a struct is a layout you can measure, an array is contiguous elements with no length stored anywhere, and a string is a `char` array plus a promise about a `'\0'`. That is not primitive for its own sake: it is why C data structures are fast, why serialization bugs exist, and why half the classic buffer overflows happen.
 

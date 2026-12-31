@@ -5,9 +5,13 @@ description: "Day 5 of a 10-day complete-beginner Rust series: structs group nam
 date: 2026-12-31 11:30:00 -0800
 categories: [rust, systems]
 tags: [rust, beginner, structs, impl, methods, systems, interview]
+series: rust
+series_day: 5
 ---
 
 # Rust, Day 5: Structs and impl Methods
+
+{% include series-nav.html %}
 
 Day 5 of my 10-day complete-beginner Rust series (15+ years of Java/C#, zero Rust before this). So far every value has been a lone number or `String`, owned by one variable (Day 3) and lent out with `&` / `&mut` (Day 4). Real programs group related values together and give them behavior. In Java/C# that is a **class**. Rust splits the class in two: **data in a `struct`, behavior in an `impl` block**.
 

@@ -1,0 +1,28 @@
+{%- comment -%}
+  Day-by-day listing for one series index page.
+  Usage:  {% include series-list.html series="c" %}
+  Published days come from posts whose front matter has
+  series: <slug> and series_day: <n>; planned days come from
+  _data/series.yml and render unlinked until the post exists.
+{%- endcomment -%}
+{%- assign series_info = site.data.series[include.series] -%}
+{%- assign series_posts = site.posts | where: "series", include.series | sort: "series_day" -%}
+<p>{{ series_info.tagline }}</p>
+<p><strong>{{ series_posts.size }} of {{ series_info.total_days }} days published.</strong>
+{%- if series_posts.size > 0 %} Start at <a href="{{ series_posts.first.url | relative_url }}">Day {{ series_posts.first.series_day }}</a>{% endif %}
+{%- if series_posts.size > 1 %} or jump to the latest, <a href="{{ series_posts.last.url | relative_url }}">Day {{ series_posts.last.series_day }}</a>{% endif %}.</p>
+
+<ol class="series-days">
+{%- for planned in series_info.planned %}
+  {%- assign post = series_posts | where: "series_day", planned.day | first %}
+  <li>
+    {%- if post %}
+    <a href="{{ post.url | relative_url }}"><strong>Day {{ planned.day }}: {{ post.title | remove_first: "C, " | remove_first: "Rust, " | remove_first: "Apache Paimon, " | remove_first: "Microsoft Agent Framework Patterns, " | escape }}</strong></a>
+    <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %d, %Y" }}</time>
+    {%- if post.description %}<br>{{ post.description | escape }}{% endif %}
+    {%- else %}
+    <strong>Day {{ planned.day }}: {{ planned.title | escape }}</strong> <em>(coming soon)</em>
+    {%- endif %}
+  </li>
+{%- endfor %}
+</ol>

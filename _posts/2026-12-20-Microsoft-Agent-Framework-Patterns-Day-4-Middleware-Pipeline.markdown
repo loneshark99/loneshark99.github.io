@@ -5,9 +5,13 @@ description: "Day 4 of a 10-day Microsoft Agent Framework patterns series: middl
 date: 2026-12-20 09:56:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, middleware, guardrails, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 4
 ---
 
 # Microsoft Agent Framework Patterns, Day 4: Middleware Pipeline
+
+{% include series-nav.html %}
 
 Day 3 put correctness in the tool contract. Today is the layer around everything: **middleware** — the code that must run on every run and every tool call, written once, instead of copy-pasted into instructions, tools, and call sites where someone will forget it.
 

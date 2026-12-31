@@ -1,0 +1,23 @@
+{%- comment -%}
+  Series banner + previous/next links for daily tutorial posts.
+  Driven entirely by front matter:  series: <slug>  and  series_day: <n>
+  plus the series metadata in _data/series.yml. Future daily posts only need
+  those two fields and one line after the H1:  {% include series-nav.html %}
+{%- endcomment -%}
+{%- if page.series and site.data.series[page.series] -%}
+  {%- assign series_info = site.data.series[page.series] -%}
+  {%- assign series_posts = site.posts | where: "series", page.series | sort: "series_day" -%}
+  {%- assign prev_day = page.series_day | minus: 1 -%}
+  {%- assign next_day = page.series_day | plus: 1 -%}
+  {%- assign prev_post = series_posts | where: "series_day", prev_day | first -%}
+  {%- assign next_post = series_posts | where: "series_day", next_day | first -%}
+  {%- capture series_url -%}/series/{{ page.series }}/{%- endcapture -%}
+<blockquote class="series-nav">
+  <p><strong>Part of the <a href="{{ series_url | relative_url }}">{{ series_info.title }} series</a></strong>
+  — Day {{ page.series_day }} of {{ series_info.total_days }}.
+  <a href="{{ series_url | relative_url }}">See all days</a>
+  {%- if prev_post %} · <a href="{{ prev_post.url | relative_url }}">&larr; Day {{ prev_day }}</a>{% endif -%}
+  {%- if next_post %} · <a href="{{ next_post.url | relative_url }}">Day {{ next_day }} &rarr;</a>{% endif -%}
+  </p>
+</blockquote>
+{%- endif -%}

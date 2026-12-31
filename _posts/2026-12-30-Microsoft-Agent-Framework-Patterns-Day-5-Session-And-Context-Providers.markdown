@@ -5,9 +5,13 @@ description: "Day 5 of a 10-day Microsoft Agent Framework patterns series: the a
 date: 2026-12-30 09:56:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, memory, rag, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 5
 ---
 
 # Microsoft Agent Framework Patterns, Day 5: Session and Context Providers
+
+{% include series-nav.html %}
 
 Day 4 wrapped the agent in middleware. Today is what the agent *remembers* — and the first thing to get right is that the agent itself remembers nothing.
 

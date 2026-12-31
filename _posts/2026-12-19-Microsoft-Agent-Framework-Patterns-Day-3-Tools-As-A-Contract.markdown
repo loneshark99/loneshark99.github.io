@@ -5,9 +5,13 @@ description: "Day 3 of a 10-day Microsoft Agent Framework patterns series: a too
 date: 2026-12-19 09:56:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, tools, function-calling, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 3
 ---
 
 # Microsoft Agent Framework Patterns, Day 3: Tools as a Contract
+
+{% include series-nav.html %}
 
 Day 1 was one agent vs a workflow. Day 2 was an orchestrator delegating to three specialists. Today's pattern is underneath both: **the tools**. Specialists are only as trustworthy as the tools and descriptions underneath them.
 

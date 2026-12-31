@@ -5,9 +5,13 @@ description: "Day 2 of a 10-day complete-beginner Rust series: functions, the ex
 date: 2026-12-20 11:30:00 -0800
 categories: [rust, systems]
 tags: [rust, beginner, functions, control-flow, systems, interview]
+series: rust
+series_day: 2
 ---
 
 # Rust, Day 2: Functions, Expressions, and Control Flow
+
+{% include series-nav.html %}
 
 Day 2 of my 10-day complete-beginner Rust series (15+ years of Java/C#, zero Rust before this). Day 1 was `cargo`, `println!`, variables, and basic types. Today: functions and control flow — and the one idea that makes Rust code look different from Java/C#: **almost everything is an expression that returns a value**.
 

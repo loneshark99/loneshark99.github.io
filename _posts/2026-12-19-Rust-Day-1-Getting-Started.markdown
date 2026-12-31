@@ -5,9 +5,13 @@ description: "Day 1 of a 10-day complete-beginner Rust series: cargo new, printl
 date: 2026-12-19 13:50:00 -0800
 categories: [rust, systems]
 tags: [rust, beginner, cargo, systems, interview]
+series: rust
+series_day: 1
 ---
 
 # Rust, Day 1: Getting Started
+
+{% include series-nav.html %}
 
 This is Day 1 of a 10-day Rust series, and I am a **complete beginner** at Rust — 15+ years of Java and C#, zero Rust. So this series starts at zero, defines every term, and maps each idea to the C#/Java equivalent I already know. Ownership and borrowing come later, after the basics; no async, no FFI in these 10 days.
 

@@ -5,9 +5,13 @@ description: "Day 2 of a 10-day Microsoft Agent Framework patterns series: one e
 date: 2026-12-18 23:20:00 -0800
 categories: [ai, system-design]
 tags: [microsoft-agent-framework, ai-agents, orchestration, multi-agent, dotnet, csharp, system-design, interview]
+series: agent-framework
+series_day: 2
 ---
 
 # Microsoft Agent Framework Patterns, Day 2: Orchestration Patterns
+
+{% include series-nav.html %}
 
 Day 2 of the 10-day Microsoft Agent Framework patterns series. Day 1 was *one agent or a workflow?* Today: once you have several agents, **who decides who does what, what does each agent actually see, and how do the pieces come back together?**
 

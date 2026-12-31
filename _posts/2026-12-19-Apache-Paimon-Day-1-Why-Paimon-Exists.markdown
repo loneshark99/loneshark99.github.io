@@ -5,9 +5,13 @@ description: "Day 1 of a 10-day Apache Paimon series: why a streaming table form
 date: 2026-12-19 08:25:00 -0800
 categories: [flink, system-design]
 tags: [paimon, flink, lakehouse, streaming, lsm, system-design, interview]
+series: paimon
+series_day: 1
 ---
 
 # Apache Paimon, Day 1: Why Paimon Exists
+
+{% include series-nav.html %}
 
 This is Day 1 of a 10-day series on Apache Paimon. The questions driving it are the ones I actually asked: **how is the data stored, why was Paimon created, how is it different from HDFS, and what does it provide that the others don't?** Each day takes one concept, traces the same concrete data through it, links runnable code, and ends with a practice exercise and interview questions.
 

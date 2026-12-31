@@ -5,9 +5,13 @@ description: "Day 4 of a 10-day complete-beginner Rust series: borrowing and ref
 date: 2026-12-30 11:30:00 -0800
 categories: [rust, systems]
 tags: [rust, beginner, borrowing, references, systems, interview]
+series: rust
+series_day: 4
 ---
 
 # Rust, Day 4: Borrowing and References
+
+{% include series-nav.html %}
 
 Day 4 of my 10-day complete-beginner Rust series (15+ years of Java/C#, zero Rust before this). Day 3 was **ownership**: every value has exactly one owner, assignment moves it, and the owner drops it at scope end. That left an obvious clumsiness — a function that only wanted to *look* at a `String` had to take ownership and hand it back. Today fixes that: **borrowing**.
 

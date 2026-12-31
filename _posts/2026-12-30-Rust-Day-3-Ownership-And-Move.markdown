@@ -5,9 +5,13 @@ description: "Day 3 of a 10-day complete-beginner Rust series: ownership and mov
 date: 2026-12-30 11:30:00 -0800
 categories: [rust, systems]
 tags: [rust, beginner, ownership, move, systems, interview]
+series: rust
+series_day: 3
 ---
 
 # Rust, Day 3: Ownership and Move, Gently
+
+{% include series-nav.html %}
 
 Day 3 of my 10-day complete-beginner Rust series (15+ years of Java/C#, zero Rust before this). Day 1 was `cargo` and variables, Day 2 functions and expressions. Today is the idea Rust is famous for: **ownership**. It is also the idea that replaces the garbage collector you know from Java/C# — so let us go slowly, with every term defined.
 

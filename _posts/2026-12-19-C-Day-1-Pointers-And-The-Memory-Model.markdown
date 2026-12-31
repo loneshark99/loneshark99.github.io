@@ -5,9 +5,13 @@ description: "Day 1 of a 10-day C refresher series: pointers, stack vs heap vs s
 date: 2026-12-19 13:45:00 -0800
 categories: [c, systems]
 tags: [c, pointers, memory, linux, systems, interview]
+series: c
+series_day: 1
 ---
 
 # C, Day 1: Pointers and the Memory Model
+
+{% include series-nav.html %}
 
 This is Day 1 of a 10-day C series. I did C as a kid, so this is a refresher with a purpose: C is portable assembly. There is no hidden runtime, no garbage collector guessing when to pause. You talk directly to bytes, memory addresses, and the OS kernel — and once that clicks, what the JVM/CLR do underneath, and why RocksDB native memory behaves the way it does, stops being magic.
 
