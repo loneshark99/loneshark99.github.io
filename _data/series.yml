@@ -11,7 +11,7 @@
 #
 #   {% include series-nav.html %}
 #
-# The series index pages (/series/, /series/c/, ...) list published posts by
+# The tutorial index pages (/tutorials/, /tutorials/c/, ...) list published posts by
 # matching that front matter, in series_day order, and show the planned days
 # below as "coming soon" until a post with that series_day exists. When a
 # planned day's topic changes, edit its title here; published days always show

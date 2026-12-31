@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "C Programming"
-parent: Series
-nav_order: 1
+title: "C Programming (moved)"
 permalink: /series/c/
+nav_exclude: true
+search_exclude: true
 ---
 
-# C Programming: All Days
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/c/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/c/' | relative_url }}">
 
-{% include series-list.html series="c" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/c/' | relative_url }}). Redirecting&hellip;

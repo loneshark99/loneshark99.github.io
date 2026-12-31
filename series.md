@@ -1,24 +1,12 @@
 ---
 layout: default
-title: Series
-nav_order: 4
+title: "Series (moved)"
 permalink: /series/
-has_children: true
+nav_exclude: true
 search_exclude: true
 ---
 
-# Tutorial Series
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/' | relative_url }}">
 
-Daily, day-by-day tutorial series, plus flagship debugging guides. Pick a topic and work through it in order — each series page lists every part, published and planned.
-
-{% for entry in site.data.series %}
-{% assign slug = entry[0] %}
-{% assign info = entry[1] %}
-{% assign published = site.posts | where: "series", slug | sort: "series_day" %}
-## [{{ info.title }}]({{ '/series/' | append: slug | append: '/' | relative_url }})
-
-{{ info.tagline }}
-
-**{{ published.size }} of {{ info.total_days }} {{ info.unit_plural | default: "days" }} published.**
-{% if published.size > 0 %}Latest: [{{ published.last.title | escape }}]({{ published.last.url | relative_url }}) ({{ published.last.date | date: "%b %d, %Y" }}).{% endif %}
-{% endfor %}
+This page has moved to [Tutorials]({{ '/tutorials/' | relative_url }}). Redirecting&hellip;

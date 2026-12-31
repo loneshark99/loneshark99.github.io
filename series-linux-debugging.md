@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "Linux Debugging"
-parent: Series
-nav_order: 5
+title: "Linux Debugging (moved)"
 permalink: /series/linux-debugging/
+nav_exclude: true
+search_exclude: true
 ---
 
-# Linux Debugging: All Parts
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/linux-debugging/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/linux-debugging/' | relative_url }}">
 
-{% include series-list.html series="linux-debugging" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/linux-debugging/' | relative_url }}). Redirecting&hellip;

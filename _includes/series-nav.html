@@ -11,11 +11,11 @@
   {%- assign next_day = page.series_day | plus: 1 -%}
   {%- assign prev_post = series_posts | where: "series_day", prev_day | first -%}
   {%- assign next_post = series_posts | where: "series_day", next_day | first -%}
-  {%- capture series_url -%}/series/{{ page.series }}/{%- endcapture -%}
+  {%- capture series_url -%}/tutorials/{{ page.series }}/{%- endcapture -%}
   {%- assign unit = series_info.unit | default: "Day" -%}
   {%- assign units = series_info.unit_plural | default: "days" -%}
 <blockquote class="series-nav">
-  <p><strong>Part of the <a href="{{ series_url | relative_url }}">{{ series_info.title }} series</a></strong>
+  <p><strong>Part of the <a href="{{ series_url | relative_url }}">{{ series_info.title }} tutorial</a></strong>
   {%- if series_info.total_days > 1 %} — {{ unit }} {{ page.series_day }} of {{ series_info.total_days }}{% endif %}.
   <a href="{{ series_url | relative_url }}">See all {{ units }}</a>
   {%- if prev_post %} · <a href="{{ prev_post.url | relative_url }}">&larr; {{ unit }} {{ prev_day }}</a>{% endif -%}

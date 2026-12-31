@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "Apache Paimon"
-parent: Series
-nav_order: 4
+title: "Apache Paimon (moved)"
 permalink: /series/paimon/
+nav_exclude: true
+search_exclude: true
 ---
 
-# Apache Paimon: All Days
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/paimon/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/paimon/' | relative_url }}">
 
-{% include series-list.html series="paimon" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/paimon/' | relative_url }}). Redirecting&hellip;

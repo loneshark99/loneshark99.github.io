@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "Rust"
-parent: Series
-nav_order: 3
+title: "Rust (moved)"
 permalink: /series/rust/
+nav_exclude: true
+search_exclude: true
 ---
 
-# Rust: All Days
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/rust/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/rust/' | relative_url }}">
 
-{% include series-list.html series="rust" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/rust/' | relative_url }}). Redirecting&hellip;

@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "Kubernetes Debugging"
-parent: Series
-nav_order: 6
+title: "Kubernetes Debugging (moved)"
 permalink: /series/kubernetes-debugging/
+nav_exclude: true
+search_exclude: true
 ---
 
-# Kubernetes Debugging: All Parts
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/kubernetes-debugging/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/kubernetes-debugging/' | relative_url }}">
 
-{% include series-list.html series="kubernetes-debugging" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/kubernetes-debugging/' | relative_url }}). Redirecting&hellip;

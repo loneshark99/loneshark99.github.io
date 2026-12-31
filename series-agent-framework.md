@@ -1,13 +1,12 @@
 ---
 layout: default
-title: "Microsoft Agent Framework Patterns"
-parent: Series
-nav_order: 2
+title: "Microsoft Agent Framework Patterns (moved)"
 permalink: /series/agent-framework/
+nav_exclude: true
+search_exclude: true
 ---
 
-# Microsoft Agent Framework Patterns: All Days
+<meta http-equiv="refresh" content="0; url={{ '/tutorials/agent-framework/' | relative_url }}">
+<link rel="canonical" href="{{ '/tutorials/agent-framework/' | relative_url }}">
 
-{% include series-list.html series="agent-framework" %}
-
-[&larr; All tutorial series]({{ '/series/' | relative_url }})
+This page has moved to [Tutorials]({{ '/tutorials/agent-framework/' | relative_url }}). Redirecting&hellip;
