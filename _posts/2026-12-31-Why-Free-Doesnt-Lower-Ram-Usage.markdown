@@ -77,6 +77,22 @@ Never rely on `top` / RSS alone to diagnose a leak. Use a tool that intercepts `
 
 If these tools report **0 bytes lost** while RSS stays high, you are looking at normal allocator caching, not a bug in your code. The companion example is exactly that case: LeakSanitizer exits clean while RSS sits at its plateau.
 
+## 6. RSS vs. working set size (WSS): resident is not the same as in use
+
+RSS answers "how much of this process is in RAM right now?" On Linux, `VmRSS` in `/proc/<pid>/status` is the sum of resident anonymous pages (heap, stack), resident file-backed pages (code, libraries, mapped files), and resident shared-memory pages. Shared pages count in full in every process that maps them, which is why adding RSS across processes can exceed the machine's RAM.
+
+**Working set size (WSS)** answers a different question: "how much memory is this process actually using lately?" In Denning's working-set model, the working set is the set of distinct pages referenced within a recent window, and WSS is the size of that set. It is an estimate of the memory the process needs to run without thrashing. Unlike RSS, WSS is not a standard counter in `top`; it depends on the window you choose, and real systems approximate it rather than track every reference.
+
+The gap between the two is exactly where this post lives:
+
+- After a burst, `free()` shrinks the true working set immediately, but the freed pages stay resident in the allocator's pool, so **RSS sits above WSS** at the high-water mark. Pinned pages widen the gap: one live object keeps a whole page resident even though almost none of it is in the working set.
+- jemalloc's decay is, in effect, a mechanism for pulling RSS back down toward WSS after a delay; glibc often leaves the gap in place until trim or exit.
+- The gap can also run the other way under memory pressure: pages in the working set may be swapped or evicted, so the process needs more than its current RSS and pays for it in page faults.
+
+So a high RSS with a small, stable working set is usually allocator caching, while a working set that keeps growing is the leak signature from section 2.
+
+> **Try it interactively:** [RSS vs WSS Interactive Memory Visualizer](https://sites.google.com/view/resident-set-size-rss-vs-wss/full-page-embed) — a visual companion to this section for exploring how resident pages and the working set diverge. (Google Sites pages refuse to load inside an iframe on other sites, so this opens as a link rather than an embedded frame.)
+
 ## Practice
 
 Run the [example](https://github.com/loneshark99/Blog-Demo-Apps/tree/main/c/free-rss-allocator), then: (1) change the keep pattern to every 2nd block, then to none, predicting RSS before each run; (2) raise the block size above 128 KiB and watch RSS drop on free; (3) explain, in one sentence each, why the plateau is not a leak and why `malloc_trim(0)` worked at the end.
