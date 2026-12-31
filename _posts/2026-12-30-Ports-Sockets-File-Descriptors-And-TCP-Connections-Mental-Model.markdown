@@ -46,8 +46,8 @@ To see how **IP, port, process, `LISTEN` socket, `ESTAB` socket, file descriptor
 | **IP Address (`10.0.0.1`)** | Building's street address |
 | **Network Card (NIC)** | Front mail slot |
 | **OS Kernel** | Building mailroom staff |
-| **Port (`443`)** | Suite number ("Suite 443") |
-| **Process (`nginx`)** | Company operating inside Suite 443 |
+| **Port (`443`)** | A suite / extension number (`#443`) registered with the mailroom *(one company can register multiple, e.g., `#80` and `#443`)* |
+| **Process (`nginx`)** | A company operating in the building |
 | **`LISTEN` Socket (`fd=3`)** | Front-desk receptionist at Suite 443 |
 | **`ESTAB` Socket (`fd=4`, `fd=5`, ...)** | Dedicated client folder/mailbox for one active conversation |
 | **File Descriptor (`fd`)** | Folder number (`#4`, `#5`, `#6`) in the company's filing cabinet |
