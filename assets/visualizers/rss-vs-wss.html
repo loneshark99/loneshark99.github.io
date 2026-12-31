@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RSS vs. WSS — Interactive Linux & Kubernetes Memory Visualizer</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Subtle diagonal stripes for reclaimable inactive file cache */
+        .bg-striped {
+            background-image: repeating-linear-gradient(
+                -45deg,
+                rgba(16, 185, 129, 0.25),
+                rgba(16, 185, 129, 0.25) 8px,
+                rgba(16, 185, 129, 0.45) 8px,
+                rgba(16, 185, 129, 0.45) 16px
+            );
+        }
+
+        /* Smooth transitions for bar segments and highlight dimming */
+        .mem-segment {
+            transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, filter 0.2s ease;
+        }
+
+        .dimmed {
+            opacity: 0.2 !important;
+            filter: grayscale(70%);
+        }
+
+        .highlighted-ring {
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85) inset;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen selection:bg-indigo-500/30">
+
+    <!-- Main Container -->
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-6">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium mb-3">
+                    <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+                    Linux cgroups &amp; Kubernetes Memory Simulator
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                    RSS vs. WSS: What Actually Triggers an OOMKill?
+                </h1>
+                <p class="text-slate-400 text-sm sm:text-base mt-1 max-w-2xl">
+                    Click the actions below to simulate heap allocations, <code class="font-mono text-amber-300">free()</code>, and disk I/O.
+                    <strong class="text-slate-200">Hover over the RSS, WSS, or Total cards</strong> to highlight which exact memory blocks each metric counts.
+                </p>
+            </div>
+            <button id="btn-reset" class="self-start md:self-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium text-slate-200 transition active:scale-95">
+                Reset Container
+            </button>
+        </header>
+
+        <!-- Preset Scenarios Bar -->
+        <section aria-label="Preset Scenarios" class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Try a Scenario:</span>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="loadScenario('fakeLeak')" class="px-3.5 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-medium transition">
+                        1. The "Fake Leak" (free without purge)
+                    </button>
+                    <button onclick="loadScenario('heavyIO')" class="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs sm:text-sm font-medium transition">
+                        2. Heavy File I/O (High Total, Safe WSS)
+                    </button>
+                    <button onclick="loadScenario('hiddenOOM')" class="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-medium transition">
+                        3. Why RSS Lies (WSS hits OOM while RSS is low)
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- OOMKilled Alert Banner (Hidden by default) -->
+        <div id="oom-banner" class="hidden rounded-2xl bg-rose-950/80 border-2 border-rose-500 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-lg shadow-rose-950/50">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0 text-rose-400 font-bold text-lg">
+                    !
+                </div>
+                <div>
+                    <h2 class="text-rose-200 font-bold text-lg">OOMKilled (Exit Code 137)</h2>
+                    <p id="oom-reason" class="text-rose-300/90 text-sm mt-0.5">
+                        WSS exceeded the 512 MB container limit! Even after evicting all Inactive File Cache, the kernel could not free enough memory.
+                    </p>
+                </div>
+            </div>
+            <button onclick="resetState()" class="px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold text-sm shrink-0 transition">
+                Restart Container
+            </button>
+        </div>
+
+        <!-- Visual Memory Breakdown Panel -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">Container RAM Map (512 MB cgroup Limit)</h2>
+                    <p id="hover-hint" class="text-xs sm:text-sm text-slate-400">
+                        Hover a metric card below to isolate which blocks belong to RSS vs. WSS.
+                    </p>
+                </div>
+                <div class="font-mono text-xs sm:text-sm px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 self-start sm:self-auto">
+                    Limit: <span class="text-white font-bold">512 MB</span>
+                </div>
+            </div>
+
+            <!-- Stacked Bar Visualization -->
+            <div class="relative pt-2 pb-1">
+                <div class="w-full h-14 sm:h-16 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden flex relative p-1 gap-0.5">
+                    <!-- 1. Mapped Code / Libraries -->
+                    <div id="seg-code" data-bucket="code" class="mem-segment h-full bg-cyan-500 rounded-l-lg flex items-center justify-center overflow-hidden text-[11px] font-mono font-bold text-slate-950" style="width: 6.25%;" title="Mapped Code & Libraries">
+                        <span class="truncate px-1">Code</span>
+                    </div>
+                    <!-- 2. Active Heap & Stack -->
+                    <div id="seg-heap" data-bucket="heap" class="mem-segment h-full bg-indigo-500 flex items-center justify-center overflow-hidden text-[11px] font-mono font-bold text-white" style="width: 12.5%;" title="Active Heap & Stack (malloc)">
+                        <span class="truncate px-1">Heap</span>
+                    </div>
+                    <!-- 3. Allocator Cached (free'd) -->
+                    <div id="seg-cached" data-bucket="cached" class="mem-segment h-full bg-amber-500 flex items-center justify-center overflow-hidden text-[11px] font-mono font-bold text-slate-950" style="width: 0%;" title="Allocator Free List (freed, not returned to OS)">
+                        <span class="truncate px-1">Alloc Cache</span>
+                    </div>
+                    <!-- 4. Active File Cache -->
+                    <div id="seg-active-file" data-bucket="activeFile" class="mem-segment h-full bg-purple-500 flex items-center justify-center overflow-hidden text-[11px] font-mono font-bold text-white" style="width: 0%;" title="Active File Page Cache">
+                        <span class="truncate px-1">Active File</span>
+                    </div>
+                    <!-- 5. Inactive File Cache (Reclaimable) -->
+                    <div id="seg-inactive-file" data-bucket="inactiveFile" class="mem-segment h-full bg-striped border border-emerald-400/50 rounded-r-lg flex items-center justify-center overflow-hidden text-[11px] font-mono font-bold text-emerald-200" style="width: 0%;" title="Inactive File Page Cache (Kernel can drop anytime)">
+                        <span class="truncate px-1">Inactive File</span>
+                    </div>
+                </div>
+
+                <!-- Scale Markers -->
+                <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-1.5 px-1">
+                    <span>0 MB</span>
+                    <span>128 MB</span>
+                    <span>256 MB</span>
+                    <span>384 MB</span>
+                    <span class="text-rose-400 font-semibold">512 MB (OOM)</span>
+                </div>
+            </div>
+
+            <!-- Interactive Legend of the 5 Buckets -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
+                <div data-legend="code" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 transition">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                            <span class="w-3 h-3 rounded bg-cyan-500"></span> Code / Libs
+                        </span>
+                        <span id="val-code" class="font-mono text-xs font-bold text-cyan-400">32 MB</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Binary &amp; shared libs. In RSS &amp; WSS.</p>
+                </div>
+
+                <div data-legend="heap" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 transition">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                            <span class="w-3 h-3 rounded bg-indigo-500"></span> Active Heap
+                        </span>
+                        <span id="val-heap" class="font-mono text-xs font-bold text-indigo-400">64 MB</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Live <code class="font-mono">malloc()</code>. In RSS &amp; WSS.</p>
+                </div>
+
+                <div data-legend="cached" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 transition">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                            <span class="w-3 h-3 rounded bg-amber-500"></span> Allocator Cache
+                        </span>
+                        <span id="val-cached" class="font-mono text-xs font-bold text-amber-400">0 MB</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Freed, held by glibc/jemalloc. <strong class="text-amber-300">Still in RSS &amp; WSS!</strong></p>
+                </div>
+
+                <div data-legend="activeFile" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 transition">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                            <span class="w-3 h-3 rounded bg-purple-500"></span> Active File Cache
+                        </span>
+                        <span id="val-active-file" class="font-mono text-xs font-bold text-purple-400">0 MB</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Hot disk reads. <strong class="text-purple-300">In WSS, NOT RSS!</strong></p>
+                </div>
+
+                <div data-legend="inactiveFile" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3 transition">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                            <span class="w-3 h-3 rounded bg-striped border border-emerald-400/60"></span> Inactive File
+                        </span>
+                        <span id="val-inactive-file" class="font-mono text-xs font-bold text-emerald-400">0 MB</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-1">Cold cache. OS drops freely. <strong class="text-emerald-300">Neither RSS nor WSS.</strong></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- The 3 Metric Comparison Cards (Interactive Hover Isolation) -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- RSS Card -->
+            <div id="card-rss"
+                 onmouseenter="highlightMetric('rss')"
+                 onmouseleave="clearHighlight()"
+                 onclick="toggleMetricLock('rss')"
+                 class="cursor-pointer rounded-2xl bg-slate-900 border-2 border-slate-800 hover:border-indigo-400 p-5 transition relative group">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">RSS (Resident Set Size)</span>
+                    <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">top / htop</span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span id="metric-rss" class="text-3xl font-extrabold font-mono text-white">96 MB</span>
+                    <span id="metric-rss-pct" class="text-xs font-mono text-slate-400">(19% of limit)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-950 rounded-full mt-3 overflow-hidden">
+                    <div id="bar-rss" class="h-full bg-indigo-500 transition-all duration-300 rounded-full" style="width: 19%"></div>
+                </div>
+                <p class="text-xs text-slate-400 mt-3 leading-relaxed">
+                    <strong class="text-slate-200">Formula:</strong> Code + Active Heap + Allocator Cache.<br>
+                    <span class="text-indigo-300">Misses Active File Cache</span>—so RSS can look safe even right before a Kubernetes OOMKill.
+                </p>
+            </div>
+
+            <!-- WSS Card -->
+            <div id="card-wss"
+                 onmouseenter="highlightMetric('wss')"
+                 onmouseleave="clearHighlight()"
+                 onclick="toggleMetricLock('wss')"
+                 class="cursor-pointer rounded-2xl bg-slate-900 border-2 border-purple-500/40 hover:border-purple-400 p-5 transition relative group shadow-lg shadow-purple-950/20">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-purple-300">WSS (Working Set Size)</span>
+                    <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-purple-500/20 text-purple-200 border border-purple-500/30">K8s OOM Metric</span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span id="metric-wss" class="text-3xl font-extrabold font-mono text-white">96 MB</span>
+                    <span id="metric-wss-pct" class="text-xs font-mono text-slate-400">(19% of limit)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-950 rounded-full mt-3 overflow-hidden">
+                    <div id="bar-wss" class="h-full bg-purple-500 transition-all duration-300 rounded-full" style="width: 19%"></div>
+                </div>
+                <p class="text-xs text-slate-400 mt-3 leading-relaxed">
+                    <strong class="text-slate-200">Formula:</strong> Total − Inactive File Cache (RSS + Active File).<br>
+                    <span class="text-purple-300">Non-evictable RAM.</span> When this hits 512 MB, Linux triggers the OOM Killer.
+                </p>
+            </div>
+
+            <!-- Total Card -->
+            <div id="card-total"
+                 onmouseenter="highlightMetric('total')"
+                 onmouseleave="clearHighlight()"
+                 onclick="toggleMetricLock('total')"
+                 class="cursor-pointer rounded-2xl bg-slate-900 border-2 border-slate-800 hover:border-emerald-400 p-5 transition relative group">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Total cgroup Memory</span>
+                    <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">memory.current</span>
+                </div>
+                <div class="mt-3 flex items-baseline gap-2">
+                    <span id="metric-total" class="text-3xl font-extrabold font-mono text-white">96 MB</span>
+                    <span id="metric-total-pct" class="text-xs font-mono text-slate-400">(19% of limit)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-950 rounded-full mt-3 overflow-hidden">
+                    <div id="bar-total" class="h-full bg-emerald-500 transition-all duration-300 rounded-full" style="width: 19%"></div>
+                </div>
+                <p class="text-xs text-slate-400 mt-3 leading-relaxed">
+                    <strong class="text-slate-200">Formula:</strong> Everything, including Inactive File Cache.<br>
+                    <span class="text-emerald-300">Can safely hit 100%</span> if the extra space is just cold file cache—Linux evicts it on demand.
+                </p>
+            </div>
+        </section>
+
+        <!-- Interactive Controls + Live Explanation Log -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- Action Buttons -->
+            <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Simulate Process &amp; OS Actions</h3>
+
+                <!-- Group 1: Heap / Allocator -->
+                <div class="space-y-2">
+                    <div class="text-xs font-medium text-slate-400">1. Heap &amp; Process Allocator (Affects RSS &amp; WSS equally)</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <button onclick="actMalloc()" class="action-btn px-3.5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">+ malloc(64 MB)</div>
+                            <div class="text-[11px] font-normal text-indigo-100/80 mt-0.5">Allocates live heap</div>
+                        </button>
+                        <button onclick="actFree()" class="action-btn px-3.5 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">free(64 MB)</div>
+                            <div class="text-[11px] font-normal text-amber-100/80 mt-0.5">Returns to allocator only</div>
+                        </button>
+                        <button onclick="actPurge()" class="action-btn px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">jemalloc purge</div>
+                            <div class="text-[11px] font-normal text-slate-400 mt-0.5">madvise(DONTNEED) to OS</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Group 2: File Page Cache -->
+                <div class="space-y-2 pt-2 border-t border-slate-800">
+                    <div class="text-xs font-medium text-slate-400">2. Disk I/O &amp; Linux Page Cache (Where RSS and WSS diverge!)</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <button onclick="actReadFile()" class="action-btn px-3.5 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">+ Read File (64 MB)</div>
+                            <div class="text-[11px] font-normal text-purple-100/80 mt-0.5">Adds Active File Cache</div>
+                        </button>
+                        <button onclick="actCoolFile()" class="action-btn px-3.5 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">Cache Goes Cold</div>
+                            <div class="text-[11px] font-normal text-emerald-100/80 mt-0.5">Active &rarr; Inactive Cache</div>
+                        </button>
+                        <button onclick="actKernelReclaim()" class="action-btn px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold transition active:scale-95 text-left">
+                            <div class="font-mono">Kernel Evict Cache</div>
+                            <div class="text-[11px] font-normal text-slate-400 mt-0.5">Drops Inactive File Cache</div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Explanation Feed -->
+            <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">What Just Happened?</h3>
+                        <span class="text-[11px] font-mono text-slate-500">Live Kernel Log</span>
+                    </div>
+                    <div id="event-log" class="space-y-2.5 max-h-56 overflow-y-auto pr-1 text-xs sm:text-sm">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-800 text-xs text-slate-400">
+                    <strong class="text-slate-200">Pro Tip:</strong> Notice that when you click <span class="text-purple-300 font-mono">Read File</span>, <strong class="text-white">WSS jumps up while RSS doesn't move</strong>. That is the core difference between the two metrics.
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        /**
+         * Container Memory Simulator State (all values in MB)
+         * Limit is 512 MB.
+         */
+        const LIMIT_MB = 512;
+        const STEP_MB = 64;
+
+        let state = {
+            code: 32,          // Mapped binaries & shared libraries (baseline)
+            heap: 64,          // Active malloc'd memory
+            cached: 0,         // Freed memory still held by glibc/jemalloc
+            activeFile: 0,     // Hot file page cache (cannot be dropped immediately)
+            inactiveFile: 0,   // Cold file page cache (reclaimable by OS anytime)
+            oomKilled: false
+        };
+
+        let lockedMetric = null; // Allows mobile users to tap a card to lock highlight
+
+        // Which memory buckets belong to each metric
+        const METRIC_BUCKETS = {
+            rss:   ['code', 'heap', 'cached'],
+            wss:   ['code', 'heap', 'cached', 'activeFile'],
+            total: ['code', 'heap', 'cached', 'activeFile', 'inactiveFile']
+        };
+
+        /**
+         * Helper: Append a structured explanation to the live log
+         */
+        function logEvent(title, detail, tone = 'slate') {
+            const logEl = document.getElementById('event-log');
+            const colors = {
+                indigo:  'border-indigo-500/40 bg-indigo-500/10 text-indigo-200',
+                amber:   'border-amber-500/40 bg-amber-500/10 text-amber-200',
+                purple:  'border-purple-500/40 bg-purple-500/10 text-purple-200',
+                emerald: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+                rose:    'border-rose-500/50 bg-rose-500/15 text-rose-200',
+                slate:   'border-slate-700 bg-slate-800/60 text-slate-200'
+            };
+
+            const item = document.createElement('div');
+            item.className = `p-3 rounded-xl border ${colors[tone] || colors.slate}`;
+            item.innerHTML = `<div class="font-semibold text-xs">${title}</div><div class="text-xs opacity-90 mt-0.5 leading-relaxed">${detail}</div>`;
+
+            logEl.prepend(item);
+            // Keep log concise
+            while (logEl.children.length > 6) {
+                logEl.removeChild(logEl.lastChild);
+            }
+        }
+
+        /**
+         * Reclaim inactive file cache automatically if total memory exceeds LIMIT_MB,
+         * mimicking real Linux kernel page reclaim before invoking the OOM Killer.
+         */
+        function enforceKernelLimits() {
+            let total = state.code + state.heap + state.cached + state.activeFile + state.inactiveFile;
+
+            if (total > LIMIT_MB && state.inactiveFile > 0) {
+                const overflow = total - LIMIT_MB;
+                const reclaimed = Math.min(state.inactiveFile, overflow);
+                state.inactiveFile -= reclaimed;
+                logEvent(
+                    `Kernel Auto-Reclaimed ${reclaimed} MB of Inactive File Cache`,
+                    'Total hit 512 MB, so Linux silently dropped cold file cache to make room. No OOMKill!',
+                    'emerald'
+                );
+            }
+
+            // Now check WSS (non-evictable memory) against the container limit
+            const wss = state.code + state.heap + state.cached + state.activeFile;
+            if (wss > LIMIT_MB) {
+                state.oomKilled = true;
+                const rss = state.code + state.heap + state.cached;
+                const reasonEl = document.getElementById('oom-reason');
+                if (rss <= LIMIT_MB) {
+                    reasonEl.textContent = `WSS hit ${wss} MB (> 512 MB limit) while RSS was only ${rss} MB! Because Active File Cache (${state.activeFile} MB) is counted in WSS, the container was OOMKilled even though top/RSS looked safe.`;
+                } else {
+                    reasonEl.textContent = `WSS hit ${wss} MB (> 512 MB limit). Even after dropping all Inactive File Cache, the kernel could not reclaim enough RAM.`;
+                }
+                logEvent(
+                    'OOMKilled (Exit Code 137)!',
+                    `WSS reached ${wss} MB against the 512 MB limit. Container terminated by Linux OOM Killer.`,
+                    'rose'
+                );
+            }
+        }
+
+        /**
+         * Update all DOM visuals, widths, numbers, and states
+         */
+        function render() {
+            const rss   = state.code + state.heap + state.cached;
+            const wss   = rss + state.activeFile;
+            const total = wss + state.inactiveFile;
+
+            // Update segment widths (clamped to 100% visual bar if OOM overflowed)
+            const scaleMax = Math.max(LIMIT_MB, total);
+            const setSeg = (id, val) => {
+                const el = document.getElementById(id);
+                const pct = (val / scaleMax) * 100;
+                el.style.width = `${pct}%`;
+                el.style.display = val > 0 ? 'flex' : 'none';
+            };
+
+            setSeg('seg-code', state.code);
+            setSeg('seg-heap', state.heap);
+            setSeg('seg-cached', state.cached);
+            setSeg('seg-active-file', state.activeFile);
+            setSeg('seg-inactive-file', state.inactiveFile);
+
+            // Update bucket legend numbers
+            document.getElementById('val-code').textContent = `${state.code} MB`;
+            document.getElementById('val-heap').textContent = `${state.heap} MB`;
+            document.getElementById('val-cached').textContent = `${state.cached} MB`;
+            document.getElementById('val-active-file').textContent = `${state.activeFile} MB`;
+            document.getElementById('val-inactive-file').textContent = `${state.inactiveFile} MB`;
+
+            // Update Metric Cards
+            const updateCard = (prefix, val) => {
+                const pct = Math.round((val / LIMIT_MB) * 100);
+                document.getElementById(`metric-${prefix}`).textContent = `${val} MB`;
+                document.getElementById(`metric-${prefix}-pct`).textContent = `(${pct}% of limit)`;
+                const bar = document.getElementById(`bar-${prefix}`);
+                bar.style.width = `${Math.min(pct, 100)}%`;
+
+                if (prefix === 'wss') {
+                    bar.className = `h-full transition-all duration-300 rounded-full ${
+                        val > LIMIT_MB ? 'bg-rose-500' : val >= 416 ? 'bg-amber-400' : 'bg-purple-500'
+                    }`;
+                }
+            };
+
+            updateCard('rss', rss);
+            updateCard('wss', wss);
+            updateCard('total', total);
+
+            // Toggle OOM Banner & disable action buttons if OOMKilled
+            const oomBanner = document.getElementById('oom-banner');
+            oomBanner.classList.toggle('hidden', !state.oomKilled);
+
+            document.querySelectorAll('.action-btn').forEach(btn => {
+                btn.disabled = state.oomKilled;
+                btn.classList.toggle('opacity-40', state.oomKilled);
+                btn.classList.toggle('cursor-not-allowed', state.oomKilled);
+            });
+        }
+
+        /* =========================================================
+         * Interactive User Actions
+         * ========================================================= */
+
+        function actMalloc() {
+            if (state.oomKilled) return;
+            // If allocator already has cached memory, reuse it first (real allocator behavior!)
+            if (state.cached >= STEP_MB) {
+                state.cached -= STEP_MB;
+                state.heap += STEP_MB;
+                logEvent(
+                    'malloc(64 MB) — Reused Allocator Cache!',
+                    'The allocator handed back 64 MB from its internal free list. Neither RSS nor WSS increased!',
+                    'indigo'
+                );
+            } else {
+                state.heap += STEP_MB;
+                logEvent(
+                    'malloc(64 MB) — Requested New RAM from OS',
+                    'Active Heap grew by 64 MB. Both RSS and WSS increased by 64 MB.',
+                    'indigo'
+                );
+            }
+            enforceKernelLimits();
+            render();
+        }
+
+        function actFree() {
+            if (state.oomKilled) return;
+            if (state.heap < STEP_MB) {
+                logEvent('Nothing to free()', 'Active Heap is already 0 MB.', 'slate');
+                return;
+            }
+            state.heap -= STEP_MB;
+            state.cached += STEP_MB;
+            logEvent(
+                'free(64 MB) — Returned to Allocator, NOT the OS',
+                'Memory moved from Active Heap to Allocator Cache. Notice that BOTH RSS and WSS stayed high!',
+                'amber'
+            );
+            render();
+        }
+
+        function actPurge() {
+            if (state.oomKilled) return;
+            if (state.cached === 0) {
+                logEvent('Nothing to Purge', 'Allocator Cache is already 0 MB. Call free() first.', 'slate');
+                return;
+            }
+            const freed = state.cached;
+            state.cached = 0;
+            logEvent(
+                `jemalloc Purge / malloc_trim() Released ${freed} MB`,
+                'Allocator called madvise(MADV_DONTNEED) to return pages to Linux. Both RSS and WSS dropped!',
+                'amber'
+            );
+            render();
+        }
+
+        function actReadFile() {
+            if (state.oomKilled) return;
+            state.activeFile += STEP_MB;
+            logEvent(
+                'Read 64 MB File from Disk (Hot Cache)',
+                'Added 64 MB to Active File Cache. WSS jumped +64 MB, while RSS stayed completely unchanged!',
+                'purple'
+            );
+            enforceKernelLimits();
+            render();
+        }
+
+        function actCoolFile() {
+            if (state.oomKilled) return;
+            if (state.activeFile < STEP_MB) {
+                logEvent('No Active File Cache to Cool', 'Read a file first to populate Active File Cache.', 'slate');
+                return;
+            }
+            state.activeFile -= STEP_MB;
+            state.inactiveFile += STEP_MB;
+            logEvent(
+                '64 MB File Cache Aged into Inactive Cache',
+                'WSS dropped by 64 MB because Linux can now safely evict these cold pages if memory gets tight. Total stayed the same.',
+                'emerald'
+            );
+            render();
+        }
+
+        function actKernelReclaim() {
+            if (state.oomKilled) return;
+            if (state.inactiveFile === 0) {
+                logEvent('No Inactive Cache to Evict', 'There is no reclaimable Inactive File Cache right now.', 'slate');
+                return;
+            }
+            const dropped = state.inactiveFile;
+            state.inactiveFile = 0;
+            logEvent(
+                `Kernel Evicted ${dropped} MB of Inactive File Cache`,
+                'Total Memory dropped, while RSS and WSS were completely unaffected.',
+                'emerald'
+            );
+            render();
+        }
+
+        /* =========================================================
+         * Preset Scenarios
+         * ========================================================= */
+        function loadScenario(name) {
+            state.oomKilled = false;
+            document.getElementById('event-log').innerHTML = '';
+
+            if (name === 'fakeLeak') {
+                state = { code: 32, heap: 64, cached: 192, activeFile: 0, inactiveFile: 0, oomKilled: false };
+                logEvent(
+                    'Scenario 1: The "Fake Leak"',
+                    'Your app freed 192 MB, but glibc/jemalloc kept it cached (orange). Both RSS and WSS still show 288 MB! Click "jemalloc purge" to return it to the OS.',
+                    'amber'
+                );
+            } else if (name === 'heavyIO') {
+                state = { code: 32, heap: 96, cached: 0, activeFile: 64, inactiveFile: 320, oomKilled: false };
+                logEvent(
+                    'Scenario 2: Heavy File I/O (100% Total, Safe WSS)',
+                    'Total Memory is at 512 MB (100%), which looks scary—but 320 MB is Inactive File Cache (green stripes). WSS is only 192 MB (38%), so the container is totally healthy!',
+                    'emerald'
+                );
+            } else if (name === 'hiddenOOM') {
+                state = { code: 32, heap: 192, cached: 64, activeFile: 192, inactiveFile: 32, oomKilled: false };
+                logEvent(
+                    'Scenario 3: Why RSS Lies in Kubernetes',
+                    'RSS is only 288 MB (56%—looks totally safe!), but Active File Cache pushes WSS to 480 MB (94%). Click "+ malloc(64 MB)" or "+ Read File" once more to trigger an OOMKill!',
+                    'rose'
+                );
+            }
+            render();
+        }
+
+        function resetState() {
+            state = { code: 32, heap: 64, cached: 0, activeFile: 0, inactiveFile: 0, oomKilled: false };
+            document.getElementById('event-log').innerHTML = '';
+            logEvent(
+                'Container Started (512 MB Limit)',
+                'Baseline: 32 MB mapped code + 64 MB active heap. Hover over RSS, WSS, or Total cards to see which blocks they count.',
+                'slate'
+            );
+            render();
+        }
+
+        /* =========================================================
+         * Hover / Tap Highlighting Logic
+         * ========================================================= */
+        function highlightMetric(metric) {
+            const included = METRIC_BUCKETS[metric];
+            const labels = {
+                rss: 'Highlighting RSS: Code + Active Heap + Allocator Cache (Excludes ALL File Cache)',
+                wss: 'Highlighting WSS: Everything EXCEPT Inactive File Cache (What triggers OOMKill!)',
+                total: 'Highlighting Total Memory: All 5 buckets, including safely reclaimable Inactive File Cache'
+            };
+            document.getElementById('hover-hint').textContent = labels[metric];
+
+            document.querySelectorAll('.mem-segment').forEach(seg => {
+                const bucket = seg.dataset.bucket;
+                if (included.includes(bucket)) {
+                    seg.classList.remove('dimmed');
+                    seg.classList.add('highlighted-ring');
+                } else {
+                    seg.classList.add('dimmed');
+                    seg.classList.remove('highlighted-ring');
+                }
+            });
+
+            document.querySelectorAll('[data-legend]').forEach(leg => {
+                const bucket = leg.dataset.legend;
+                leg.classList.toggle('dimmed', !included.includes(bucket));
+            });
+        }
+
+        function clearHighlight() {
+            if (lockedMetric) {
+                highlightMetric(lockedMetric);
+                return;
+            }
+            document.getElementById('hover-hint').textContent = 'Hover (or tap) a metric card below to isolate which blocks belong to RSS vs. WSS.';
+            document.querySelectorAll('.mem-segment, [data-legend]').forEach(el => {
+                el.classList.remove('dimmed', 'highlighted-ring');
+            });
+        }
+
+        function toggleMetricLock(metric) {
+            lockedMetric = lockedMetric === metric ? null : metric;
+            if (lockedMetric) {
+                highlightMetric(lockedMetric);
+            } else {
+                clearHighlight();
+            }
+        }
+
+        // Bind Reset button & initialize
+        document.getElementById('btn-reset').addEventListener('click', resetState);
+        window.onload = function () {
+            resetState();
+        };
+    </script>
+</body>
+</html>
