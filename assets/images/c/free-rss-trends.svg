@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="340" viewBox="0 0 880 340" font-family="sans-serif">
+  <rect width="880" height="340" fill="#ffffff"/>
+  <text x="220" y="35" text-anchor="middle" font-size="17" font-weight="bold" fill="#276749">Healthy caching: RSS plateaus</text>
+  <text x="660" y="35" text-anchor="middle" font-size="17" font-weight="bold" fill="#c53030">Real leak: RSS climbs to OOM</text>
+  <g stroke="#4a5568" stroke-width="2">
+    <line x1="70" y1="280" x2="400" y2="280"/><line x1="70" y1="280" x2="70" y2="60"/>
+    <line x1="510" y1="280" x2="840" y2="280"/><line x1="510" y1="280" x2="510" y2="60"/>
+  </g>
+  <polyline points="70,280 130,150 180,105 400,105" fill="none" stroke="#276749" stroke-width="3"/>
+  <polyline points="510,280 620,215 720,150 820,70" fill="none" stroke="#c53030" stroke-width="3"/>
+  <g font-size="13" fill="#2d3748">
+    <text x="235" y="95">allocator reuses freed blocks</text>
+    <text x="235" y="300">time</text>
+    <text x="20" y="170" transform="rotate(-90 20 170)">RSS</text>
+    <text x="640" y="120">malloc without free</text>
+    <text x="745" y="62" fill="#c53030" font-weight="bold">OOM killer</text>
+    <text x="675" y="300">time</text>
+    <text x="460" y="170" transform="rotate(-90 460 170)">RSS</text>
+  </g>
+</svg>

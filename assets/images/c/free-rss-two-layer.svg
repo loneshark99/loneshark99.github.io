@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="430" viewBox="0 0 880 430" font-family="sans-serif">
+  <rect width="880" height="430" fill="#ffffff"/>
+  <rect x="30" y="25" width="520" height="250" rx="14" fill="#eef4ff" stroke="#3b6ea5" stroke-width="2"/>
+  <text x="290" y="55" text-anchor="middle" font-size="19" font-weight="bold" fill="#1d3a5f">Your Process (User Space)</text>
+  <rect x="70" y="80" width="200" height="70" rx="10" fill="#ffffff" stroke="#3b6ea5"/>
+  <text x="170" y="110" text-anchor="middle" font-size="16" fill="#1d3a5f">Your C Code</text>
+  <text x="170" y="133" text-anchor="middle" font-size="14" fill="#444">malloc() / free()</text>
+  <rect x="320" y="80" width="200" height="120" rx="10" fill="#ffffff" stroke="#3b6ea5"/>
+  <text x="420" y="108" text-anchor="middle" font-size="16" fill="#1d3a5f">Process Allocator</text>
+  <text x="420" y="132" text-anchor="middle" font-size="13" fill="#444">glibc malloc / jemalloc</text>
+  <text x="420" y="156" text-anchor="middle" font-size="13" fill="#444">free lists, arenas,</text>
+  <text x="420" y="176" text-anchor="middle" font-size="13" fill="#444">internal cache</text>
+  <line x1="270" y1="105" x2="318" y2="105" stroke="#3b6ea5" stroke-width="2" marker-end="url(#a)"/>
+  <text x="294" y="96" text-anchor="middle" font-size="12" fill="#1d3a5f">1. malloc(32)</text>
+  <line x1="318" y1="140" x2="272" y2="140" stroke="#c05621" stroke-width="2" marker-end="url(#b)"/>
+  <text x="170" y="185" text-anchor="middle" font-size="13" fill="#c05621">2. free(ptr): slot marked reusable</text>
+  <text x="170" y="205" text-anchor="middle" font-size="13" fill="#c05621">memory stays in the allocator</text>
+  <rect x="30" y="320" width="820" height="85" rx="14" fill="#fff4e5" stroke="#b7791f" stroke-width="2"/>
+  <text x="440" y="350" text-anchor="middle" font-size="19" font-weight="bold" fill="#744210">OS Kernel (Kernel Space)</text>
+  <text x="440" y="378" text-anchor="middle" font-size="14" fill="#444">Manages physical RAM in pages (typically 4 KiB) — the wholesaler</text>
+  <line x1="400" y1="202" x2="400" y2="316" stroke="#3b6ea5" stroke-width="2" marker-end="url(#a)"/>
+  <text x="410" y="245" font-size="13" fill="#1d3a5f">3. brk() / mmap(): request large chunks</text>
+  <line x1="470" y1="316" x2="470" y2="204" stroke="#718096" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#c)"/>
+  <text x="480" y="285" font-size="13" fill="#4a5568">4. munmap() / madvise(): return pages</text>
+  <text x="480" y="304" font-size="13" fill="#4a5568">only under allocator rules / timers</text>
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#3b6ea5"/></marker>
+    <marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#c05621"/></marker>
+    <marker id="c" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#718096"/></marker>
+  </defs>
+</svg>
