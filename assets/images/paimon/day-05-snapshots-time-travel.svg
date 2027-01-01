@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" role="img" aria-labelledby="title desc">
+<title id="title">Apache Paimon snapshots: a snapshot is pointers, not a copy</title>
+<desc id="desc">Order 1001 is committed as CREATED, PAID, then SHIPPED. Each commit publishes a small snapshot file pointing at a schema version and base plus delta manifest lists; manifests record ADD and DELETE of immutable data files. Reading snapshot 3 returns PAID even though latest is SHIPPED, a tag pins snapshot 3 past expiration, and adding a coupon column creates schema 1 without rewriting old files, which read coupon as null.</desc>
+<rect width="1200" height="780" fill="#ffffff"/>
+<style>
+  .h{font:700 30px sans-serif;fill:#111827}.s{font:400 18px sans-serif;fill:#374151}
+  .b{font:700 21px sans-serif;fill:#111827}.m{font:400 17px monospace;fill:#111827}
+  .box{fill:#eff6ff;stroke:#2563eb;stroke-width:2}
+  .box2{fill:#fef9c3;stroke:#ca8a04;stroke-width:2}
+  .box3{fill:#dcfce7;stroke:#16a34a;stroke-width:2}
+  .box4{fill:#fce7f3;stroke:#db2777;stroke-width:2}
+  .arr{stroke:#111827;stroke-width:3;fill:none;marker-end:url(#ah)}
+</style>
+<defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#111827"/></marker></defs>
+<text x="40" y="50" class="h">A snapshot is pointers, not a copy of the table</text>
+<text x="40" y="82" class="s">Each commit publishes snapshot-N: schemaId + manifest lists. Manifests ADD/DELETE immutable files.</text>
+
+<rect x="40" y="110" width="330" height="120" rx="12" class="box"/>
+<text x="65" y="148" class="b">snapshot-1  (schema-0)</text>
+<text x="65" y="186" class="m">1001 CREATED 49.99</text>
+<text x="65" y="214" class="s">base + delta manifests</text>
+
+<rect x="435" y="110" width="330" height="120" rx="12" class="box2"/>
+<text x="460" y="148" class="b">snapshot-3  (schema-0)</text>
+<text x="460" y="186" class="m">1001 PAID 49.99</text>
+<text x="460" y="214" class="s">tag: before-shipping-fix</text>
+
+<rect x="830" y="110" width="330" height="120" rx="12" class="box3"/>
+<text x="855" y="148" class="b">snapshot-5  (schema-1)</text>
+<text x="855" y="186" class="m">1001 DELIVERED + coupon</text>
+<text x="855" y="214" class="s">latest read</text>
+
+<path d="M370 170 L425 170" class="arr"/>
+<path d="M765 170 L820 170" class="arr"/>
+<text x="380" y="150" class="s">commit</text>
+<text x="775" y="150" class="s">ALTER + commit</text>
+
+<rect x="40" y="300" width="1120" height="170" rx="12" fill="#f9fafb" stroke="#6b7280" stroke-width="2"/>
+<text x="65" y="340" class="b">Underneath: shared immutable data files, referenced differently per snapshot</text>
+<text x="65" y="382" class="m">manifest: ADD data-a (1001 CREATED)   ADD data-b (1002 CREATED)</text>
+<text x="65" y="420" class="m">          ADD data-c (1001 PAID)      ADD data-d (1001 SHIPPED 54.99)</text>
+<text x="65" y="458" class="s">Compaction later ADDs a merged file and DELETEs old ones in a new snapshot. Old files stay</text>
+<text x="65" y="486" class="s">on storage until every snapshot/tag referencing them expires. That delay is time travel.</text>
+
+<rect x="40" y="530" width="540" height="200" rx="12" class="box4"/>
+<text x="65" y="570" class="b">Time travel = pick a root</text>
+<text x="65" y="610" class="m">scan.snapshot-id = '3'  -&gt; PAID</text>
+<text x="65" y="648" class="m">scan.tag-name = 'before-...' -&gt; PAID</text>
+<text x="65" y="686" class="s">Whole table at that version,</text>
+<text x="65" y="714" class="s">not just that commit's delta.</text>
+
+<rect x="620" y="530" width="540" height="200" rx="12" class="box2"/>
+<text x="645" y="570" class="b">Expiration = garbage collection</text>
+<text x="645" y="610" class="m">snapshot.time-retained = 1 h (default)</text>
+<text x="645" y="648" class="m">snapshot.num-retained.min = 10</text>
+<text x="645" y="686" class="s">Expired snapshot: its unshared files are</text>
+<text x="645" y="714" class="s">deleted. Tags + consumer-id pin roots.</text>
+</svg>
